@@ -62,6 +62,12 @@ rm -f docker-compose.synology.yml.bak
 sed -i.bak "s/\"version\": \"[0-9][0-9]*\\.[0-9][0-9]*\\.[0-9][0-9]*\"/\"version\": \"${VERSION}\"/" docs/API.md
 rm -f docs/API.md.bak
 
+sed -i.bak "s/固定为 \`v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\`/固定为 \`v${VERSION}\`/" SECURITY.md
+rm -f SECURITY.md.bak
+
+sed -i.bak "s/placeholder: v[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]* /placeholder: v${VERSION} /" .github/ISSUE_TEMPLATE/bug_report.yml
+rm -f .github/ISSUE_TEMPLATE/bug_report.yml.bak
+
 VERSION="$VERSION" node -e '
 const fs = require("fs");
 const version = process.env.VERSION;
