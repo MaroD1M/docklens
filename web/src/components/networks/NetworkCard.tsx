@@ -28,6 +28,8 @@ function formatNumber(value: number): string {
 export function NetworkCard({ network, selected, onSelect }: NetworkCardProps) {
   const free = Math.max(network.totalCount - network.usedCount, 0);
   const tone = network.utilization >= 0.8 ? "red" : network.utilization >= 0.5 ? "amber" : "cyan";
+  const cidr = network.subnet || network.ipv6Subnet || "—";
+  const hasIpv6 = Boolean(network.ipv6 || network.ipv6Subnet);
 
   return (
     <HoloCard
@@ -35,18 +37,14 @@ export function NetworkCard({ network, selected, onSelect }: NetworkCardProps) {
       glow={selected ? "cyan" : network.warning ? "danger" : "none"}
       interactive
       as="article"
-      onClick={onSelect}
-      role="button"
-      tabIndex={0}
-      ariaPressed={selected}
-      ariaLabel={`${network.name}，${selected ? "当前网络" : "点击选择"}`}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          onSelect();
-        }
-      }}
     >
+      <button
+        type="button"
+        className="net-card-hit"
+        aria-label={`查看 ${network.name} 详情`}
+        aria-pressed={selected}
+        onClick={onSelect}
+      />
       <div className="net-card-head">
         <div className="net-card-name">
           <strong title={network.name}>{network.name}</strong>
@@ -61,21 +59,21 @@ export function NetworkCard({ network, selected, onSelect }: NetworkCardProps) {
         {selected && <Badge tone="cyan" dot>当前</Badge>}
         {network.internal && <Badge tone="amber">内部网络</Badge>}
         {network.warning && <Badge tone="red">子网重叠</Badge>}
-        {network.ipv6 && <Badge tone="blue">IPv6</Badge>}
+        {hasIpv6 && <Badge tone="blue">IPv6</Badge>}
       </div>
 
       <div className="net-card-cidr">
         <div>
           <span>子网</span>
-          <code>{network.subnet}</code>
+          <code>{cidr}</code>
         </div>
         <CopyButton
-          value={network.subnet}
+          value={cidr}
           label="复制"
           variant="chip"
           iconOnly
           title={`复制 ${network.name} CIDR`}
-          toast={`已复制 ${network.subnet}`}
+          toast={`已复制 ${cidr}`}
         />
       </div>
 

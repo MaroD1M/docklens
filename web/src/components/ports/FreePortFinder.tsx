@@ -55,7 +55,7 @@ export function FreePortFinder({ endpoints, portCells, udpPorts }: FreePortFinde
     setResults([]);
     setError("");
     setNotice("");
-  }, [start, end, count, protocol]);
+  }, [start, end, count, protocol, endpoints, portCells, udpPorts]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();

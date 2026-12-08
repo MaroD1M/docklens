@@ -60,7 +60,7 @@ export function PortConflicts({ conflicts, onJump }: PortConflictsProps) {
                   className="btn btn-sm btn-danger"
                   onClick={() =>
                     navigate(
-                      `/endpoints?q=${encodeURIComponent(`:${conflict.port} proto:${conflict.protocol} hidden:true`)}`,
+                      `/endpoints?q=${encodeURIComponent(`:${conflict.port} proto:${conflict.protocol}`)}`,
                     )
                   }
                   title={`查看 ${conflict.port}/${conflict.protocol} 的端点`}

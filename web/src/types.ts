@@ -110,6 +110,45 @@ export interface RecentEvent {
   detail: string;
 }
 
+export interface HostInfo {
+  id: string;
+  name: string;
+  dockerVersion?: string;
+  apiVersion?: string;
+  uptime?: string;
+  preferredIp?: string;
+  addresses?: AccessIp[];
+}
+
+export interface Warning {
+  type: string;
+  severity: string;
+  title?: string;
+  message: string;
+  detail?: string;
+}
+
+export interface Snapshot {
+  scannedAt: string;
+  host: HostInfo;
+  containers: ContainerInfo[];
+  networks: NetworkInfo[];
+  endpoints: Endpoint[];
+  ipPools?: unknown[];
+  warnings?: Warning[];
+  recent?: RecentEvent[];
+}
+
+export interface Overview {
+  host: HostInfo;
+  counts: OverviewStats;
+  warnings: Warning[];
+  recent: RecentEvent[];
+  favorites: Endpoint[];
+}
+
+export type DataStatus = "loading" | "live" | "degraded" | "stale" | "offline";
+
 export interface OverviewStats {
   containers: number;
   endpoints: number;

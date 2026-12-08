@@ -12,6 +12,7 @@ type Metadata struct {
 	Hidden   bool     `json:"hidden,omitempty"`
 	Favorite bool     `json:"favorite,omitempty"`
 	Tags     []string `json:"tags,omitempty"`
+	TagsSet  bool     `json:"tagsSet,omitempty"`
 }
 
 type diskData struct {
@@ -61,6 +62,13 @@ func (s *Store) Metadata(id string) Metadata {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.data.Endpoints[id]
+}
+
+func (s *Store) MetadataOK(id string) (Metadata, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	meta, ok := s.data.Endpoints[id]
+	return meta, ok
 }
 
 func (s *Store) AllMetadata() map[string]Metadata {

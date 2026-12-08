@@ -1,9 +1,13 @@
+import { useData } from "../data/DataProvider";
 import { BatchCopyCenter } from "../components/tools/BatchCopyCenter";
-import { FreePortFinder } from "../components/tools/FreePortFinder";
-import { PortChecker } from "../components/tools/PortChecker";
+import { FreePortFinder } from "../components/ports/FreePortFinder";
+import { PortCheckPanel } from "../components/ports/PortCheckPanel";
+import "../components/ports/ports.css";
 import "../components/tools/tools.css";
 
 export function ToolsPage() {
+  const { snapshot, portCells, udpPorts } = useData();
+
   return (
     <div className="page">
       <header className="page-head">
@@ -14,8 +18,12 @@ export function ToolsPage() {
       </header>
 
       <div className="tools-grid">
-        <PortChecker />
-        <FreePortFinder />
+        <PortCheckPanel endpoints={snapshot.endpoints} />
+        <FreePortFinder
+          endpoints={snapshot.endpoints}
+          portCells={portCells}
+          udpPorts={udpPorts}
+        />
       </div>
 
       <BatchCopyCenter />

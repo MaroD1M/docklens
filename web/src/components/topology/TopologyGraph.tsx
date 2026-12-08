@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Maximize2, X, ZoomIn, ZoomOut } from "lucide-react";
 import type { ContainerInfo, Endpoint, NetworkInfo } from "../../types";
-import { useDataVersion, useHostInfo } from "../../data/DataProvider";
-import { containers as containersList, endpoints as endpointsList, networks as networksList } from "../../data/mock";
+import { useContainers, useEndpoints, useHostInfo, useNetworks } from "../../data/DataProvider";
 import { endpointAddress } from "../../lib/format";
 import { Badge } from "../ui/Badge";
 import { CopyButton } from "../ui/CopyButton";
@@ -151,8 +150,10 @@ export function TopologyGraph({
   networkFilter,
   onlyPublished,
 }: TopologyGraphProps) {
-  const dataVersion = useDataVersion();
   const hostInfo = useHostInfo();
+  const containersList = useContainers();
+  const endpointsList = useEndpoints();
+  const networksList = useNetworks();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -316,7 +317,7 @@ export function TopologyGraph({
     const height = Math.max(contentBottom + config.bottom, hostY + 120, 420);
 
     return { nodes, edges, width, height };
-  }, [layout, networkFilter, onlyPublished, dataVersion, hostInfo.name, hostInfo.ip]);
+  }, [layout, networkFilter, onlyPublished, containersList, endpointsList, networksList, hostInfo.name, hostInfo.ip]);
 
   const focusId = hoveredId ?? selectedId;
 
@@ -379,7 +380,7 @@ export function TopologyGraph({
   const selectedCidr = selectedNode
     ? selectedNode.network?.subnet ??
       (selectedNode.kind === "host"
-        ? networksList.find((network) => network.name === "host")?.subnet ?? "192.168.1.0/24"
+        ? networksList.find((network) => network.name === "host")?.subnet
         : undefined)
     : undefined;
 
@@ -473,7 +474,6 @@ export function TopologyGraph({
                   } ${active ? "" : "is-dim"}`}
                   role="button"
                   tabIndex={0}
-                  aria-label={`${kindLabels[node.kind]} ${node.label}`}
                   onMouseEnter={() => setHoveredId(node.id)}
                   onMouseLeave={() => setHoveredId(null)}
                   onFocus={() => setHoveredId(node.id)}
@@ -559,11 +559,6 @@ export function TopologyGraph({
                       {node.sublabel}
                     </text>
                   )}
-                  <title>
-                    {node.kind === "endpoint" && node.endpoint
-                      ? `${node.endpoint.service} · ${endpointAddress(node.endpoint)}`
-                      : node.label}
-                  </title>
                 </g>
               );
             })}

@@ -1,4 +1,11 @@
-import type { Endpoint, EndpointScope, EndpointSource, EndpointStatus } from "../types";
+import type {
+  AccessIp,
+  DataStatus,
+  Endpoint,
+  EndpointScope,
+  EndpointSource,
+  EndpointStatus,
+} from "../types";
 
 export const scopeLabels: Record<EndpointScope, string> = {
   HOST: "宿主机",
@@ -25,22 +32,61 @@ export const statusLabels: Record<EndpointStatus, string> = {
   hidden: "已隐藏",
 };
 
+export const dataStatusLabels: Record<DataStatus, string> = {
+  loading: "连接中",
+  live: "实时",
+  degraded: "运行异常",
+  stale: "数据过期",
+  offline: "离线演示",
+};
+
+export function endpointStatusLabel(endpoint: Endpoint): string {
+  if (endpoint.hidden || endpoint.status === "hidden") return statusLabels.hidden;
+  if (endpoint.source === "INFERRED") return "推断";
+  return statusLabels[endpoint.status];
+}
+
+export const accessIpKindLabels: Record<AccessIp["kind"], string> = {
+  lan: "局域网",
+  vpn: "VPN",
+  loopback: "回环",
+  container: "容器",
+  public: "公网",
+  other: "其他",
+};
+
+export function isWildcardIp(value: string): boolean {
+  return value === "0.0.0.0" || value === "::" || value === "";
+}
+
 export function primaryIp(endpoint: Endpoint): string {
   const preferred = endpoint.accessIps?.find((item) => item.preferred);
   if (preferred) return preferred.ip;
   if (endpoint.accessIps?.length) return endpoint.accessIps[0].ip;
-  if (endpoint.ip === "0.0.0.0" || endpoint.ip === "::") return "192.168.1.20";
-  return endpoint.ip;
+  if (!isWildcardIp(endpoint.ip)) return endpoint.ip;
+  return "";
 }
 
 export function endpointAddress(endpoint: Endpoint): string {
   const ip = primaryIp(endpoint);
+  if (!ip) return "—";
   const host = ip.includes(":") ? `[${ip}]` : ip;
   return `${host}:${endpoint.port}`;
 }
 
 export function endpointUrl(endpoint: Endpoint): string {
   if (endpoint.url) return endpoint.url;
+  if (endpoint.protocol !== "tcp") return "";
+  if (
+    endpoint.scope !== "HOST" &&
+    endpoint.scope !== "LAN" &&
+    endpoint.scope !== "HOST_NET" &&
+    endpoint.scope !== "LOOPBACK"
+  ) {
+    return "";
+  }
+  const ip = primaryIp(endpoint);
+  if (!ip) return "";
   const scheme = [443, 8443, 9443].includes(endpoint.port) ? "https" : "http";
   return `${scheme}://${endpointAddress(endpoint)}`;
 }

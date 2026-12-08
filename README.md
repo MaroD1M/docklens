@@ -15,12 +15,15 @@ DockLens 是一个 Docker 容器 IP、端口和端点可视化面板。单镜像
 - 统一展示容器、网络、端口、IP 和端点
 - 识别发布端口、内部 EXPOSE 端口和 host 网络推断端口
 - 支持多网络、多 IP、IPv4 / IPv6
-- 一键复制 IP、`IP:Port`、URL、Markdown、JSON、CSV
-- 端口矩阵、空闲端口段、端口占用检查
+- 一键复制 IP、`IP:Port`、URL，支持 JSON、CSV、Markdown 导出
+- 端点列表每页 50 条，支持排序、筛选和详情抽屉前后切换
+- 命令面板（`Ctrl/Cmd+K`）快速跳转页面、刷新和打开端点
+- 端口矩阵、空闲端口段、基于已采集端点的端口占用检查（不主动探测实时 socket）
 - Docker 子网、网关、IP 池和子网重叠提示
-- 容器网络拓扑图
+- 容器网络拓扑图（仅 HOST / LAN / HOST_NET 端点）
 - 收藏、隐藏、标签，持久化到本地
-- 深色 / 浅色、移动端、减少动效
+- 数据状态标记：实时 / 运行异常 / 数据过期 / 离线演示
+- 深色 / 浅色、移动端状态与刷新、减少动效
 - 支持群晖 Container Manager 单容器部署
 
 ![端点清单](docs/screenshots/endpoints.png)
@@ -81,16 +84,21 @@ docker compose -f docker-compose.pull.yml up -d
 
 ## 配置
 
-通常只需要改 `DOCKLENS_BIND` 和 `DOCKLENS_PORT`。
+直接运行二进制时只需要设置 `DOCKLENS_LISTEN` 等应用变量。使用仓库中的 Compose 文件时，`DOCKLENS_BIND` 和 `DOCKLENS_PORT` 只是 Compose 的端口映射插值变量，容器内应用实际监听的地址仍由 `DOCKLENS_LISTEN` 决定。
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
-| `DOCKLENS_BIND` | `0.0.0.0` | 面板绑定地址 |
-| `DOCKLENS_PORT` | `7577` | 面板端口 |
-| `DOCKLENS_VERSION` | `0.0.3` | 镜像版本；未配置时回退 `latest` |
-| `DOCKLENS_HOST_IP` | 空 | bridge 模式下的 NAS 局域网 IP |
+| `DOCKLENS_LISTEN` | `127.0.0.1:7577` | 应用监听地址；群晖 / Compose 示例中设为 `0.0.0.0:7577` |
 | `DOCKLENS_DATA_DIR` | `./data` | 元数据目录 |
+| `DOCKLENS_REFRESH` | `30` | 自动扫描间隔秒数，最小 5 |
+| `DOCKLENS_SCAN_TIMEOUT` | `15` | 单次扫描超时秒数 |
+| `DOCKLENS_HOST_SCAN` | `false` | 是否扫描宿主机监听端口（完整模式开启） |
+| `DOCKER_HOST` | `unix:///var/run/docker.sock` | Docker API 地址 |
+| `DOCKLENS_HOST_IP` | 空 | 多网卡或 bridge 模式下指定首选宿主机 IP |
+| `DOCKLENS_VERSION` | `0.0.3` | Compose 镜像标签；未配置时回退 `latest` |
 | `TZ` | `Asia/Shanghai` | 时区 |
+
+`docker-compose.yml`、`docker-compose.full.yml` 和 `docker-compose.pull.yml` 的主机端口由 `DOCKLENS_BIND`（默认 `0.0.0.0`）与 `DOCKLENS_PORT`（默认 `7577`）控制。`DOCKLENS_DEV`、`DOCKLENS_WEB_DIR` 和 `DOCKLENS_HOST_ID` 属于内部开发变量，普通部署无需设置。
 
 完整变量和部署说明见 [部署文档](docs/DEPLOY.md)。
 

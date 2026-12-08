@@ -1,15 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ExternalLink, Eye, EyeOff, Star, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ExternalLink, Eye, EyeOff, Star, X } from "lucide-react";
 import type { Endpoint, NetworkInfo } from "../../types";
-import { containers } from "../../data/mock";
+import { useContainers } from "../../data/DataProvider";
 import {
+  accessIpKindLabels,
   classNames,
   endpointAddress,
+  endpointStatusLabel,
   endpointUrl,
   primaryIp,
   scopeLabels,
   sourceLabels,
-  statusLabels,
 } from "../../lib/format";
 import { Badge } from "../ui/Badge";
 import { CopyButton } from "../ui/CopyButton";
@@ -23,6 +24,8 @@ interface EndpointDrawerProps {
   onClose: () => void;
   onToggleFavorite: () => void;
   onToggleHidden: () => void;
+  onPrev?: () => void;
+  onNext?: () => void;
 }
 
 type TabKey = "overview" | "ports" | "network" | "tags";
@@ -33,15 +36,6 @@ const tabs: Array<{ key: TabKey; label: string }> = [
   { key: "network", label: "网络" },
   { key: "tags", label: "标签" },
 ];
-
-const ipKindLabels: Record<string, string> = {
-  lan: "局域网",
-  vpn: "VPN",
-  loopback: "回环",
-  container: "容器",
-  public: "公网",
-  other: "其他",
-};
 
 function formatAddress(ip: string, port: number): string {
   return `${ip.includes(":") ? `[${ip}]` : ip}:${port}`;
@@ -55,9 +49,13 @@ export function EndpointDrawer({
   onClose,
   onToggleFavorite,
   onToggleHidden,
+  onPrev,
+  onNext,
 }: EndpointDrawerProps) {
   const [tab, setTab] = useState<TabKey>("overview");
   const closeRef = useRef<HTMLButtonElement | null>(null);
+  const drawerRef = useRef<HTMLElement | null>(null);
+  const containers = useContainers();
 
   useEffect(() => {
     setTab("overview");
@@ -72,10 +70,42 @@ export function EndpointDrawer({
   }, []);
 
   useEffect(() => {
+    const previousFocus = document.activeElement as HTMLElement | null;
+    return () => {
+      previousFocus?.focus();
+    };
+  }, []);
+
+  useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
         onClose();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const root = drawerRef.current;
+      if (!root) return;
+      const focusable = Array.from(
+        root.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea, [tabindex]"),
+      ).filter(
+        (element) =>
+          !element.hasAttribute("disabled") &&
+          element.tabIndex >= 0 &&
+          element.getClientRects().length > 0,
+      );
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (!root.contains(document.activeElement)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
       }
     };
     document.addEventListener("keydown", handleKeyDown);
@@ -86,9 +116,12 @@ export function EndpointDrawer({
     closeRef.current?.focus();
   }, [endpoint.id]);
 
+  const preferredIp = primaryIp(endpoint);
   const accessIps = endpoint.accessIps?.length
-    ? endpoint.accessIps
-    : [{ ip: primaryIp(endpoint), kind: "lan" as const, preferred: true }];
+    ? endpoint.accessIps.filter((item) => item.ip)
+    : preferredIp
+      ? [{ ip: preferredIp, kind: "lan" as const, preferred: true }]
+      : [];
 
   const containerInfo = containers.find(
     (item) =>
@@ -112,11 +145,7 @@ export function EndpointDrawer({
     : endpoint.source === "INFERRED"
       ? "inferred"
       : endpoint.status;
-  const statusText = hidden || endpoint.status === "hidden"
-    ? statusLabels.hidden
-    : endpoint.source === "INFERRED"
-      ? "推断"
-      : statusLabels[endpoint.status];
+  const statusText = endpointStatusLabel(endpoint);
 
   const autoTags = useMemo(
     () => [
@@ -129,13 +158,9 @@ export function EndpointDrawer({
 
   return (
     <>
-      <button
-        type="button"
-        className="drawer-scrim"
-        aria-label="关闭端点详情"
-        onClick={onClose}
-      />
+      <div className="drawer-scrim" aria-hidden="true" onClick={onClose} />
       <aside
+        ref={drawerRef}
         className="drawer ep-drawer"
         role="dialog"
         aria-modal="true"
@@ -152,6 +177,26 @@ export function EndpointDrawer({
             </p>
           </div>
           <div className="ep-drawer-head-actions">
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="上一个端点"
+              title="上一个端点"
+              disabled={!onPrev}
+              onClick={onPrev}
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              aria-label="下一个端点"
+              title="下一个端点"
+              disabled={!onNext}
+              onClick={onNext}
+            >
+              <ChevronRight size={16} />
+            </button>
             <button
               type="button"
               className={classNames("icon-btn", favorite && "ep-icon-active")}
@@ -185,7 +230,27 @@ export function EndpointDrawer({
           </div>
         </div>
 
-        <div className="drawer-tabs" role="tablist" aria-label="端点详情标签">
+        <div
+          className="drawer-tabs"
+          role="tablist"
+          aria-label="端点详情标签"
+          onKeyDown={(event) => {
+            const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
+            if (!keys.includes(event.key)) return;
+            event.preventDefault();
+            const buttons = Array.from(
+              event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'),
+            );
+            const current = buttons.findIndex((button) => button === document.activeElement);
+            let next = current;
+            if (event.key === "Home") next = 0;
+            else if (event.key === "End") next = buttons.length - 1;
+            else if (event.key === "ArrowLeft") next = (current - 1 + buttons.length) % buttons.length;
+            else next = (current + 1) % buttons.length;
+            buttons[next]?.focus();
+            setTab(tabs[next].key);
+          }}
+        >
           {tabs.map((item) => (
             <button
               key={item.key}
@@ -194,6 +259,7 @@ export function EndpointDrawer({
               id={`ep-tab-${item.key}`}
               aria-selected={tab === item.key}
               aria-controls="ep-panel-detail"
+              tabIndex={tab === item.key ? 0 : -1}
               className={classNames("drawer-tab", tab === item.key && "is-active")}
               onClick={() => setTab(item.key)}
             >
@@ -268,14 +334,20 @@ export function EndpointDrawer({
                     label="复制 URL"
                     toast={`已复制 ${endpointUrl(endpoint)}`}
                   />
-                  <a
-                    className="btn"
-                    href={endpointUrl(endpoint)}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    <ExternalLink size={14} /> 打开 URL
-                  </a>
+                  {endpointUrl(endpoint) ? (
+                    <a
+                      className="btn"
+                      href={endpointUrl(endpoint)}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <ExternalLink size={14} /> 打开 URL
+                    </a>
+                  ) : (
+                    <span className="btn is-disabled" aria-disabled="true">
+                      <ExternalLink size={14} /> 无可用地址
+                    </span>
+                  )}
                 </div>
               </div>
             )}
@@ -303,7 +375,7 @@ export function EndpointDrawer({
                           <div className="ep-address-main">
                             <strong>{address}</strong>
                             <span>
-                              {ipKindLabels[item.kind] ?? item.kind}
+                              {accessIpKindLabels[item.kind] ?? item.kind}
                               {item.iface ? ` · ${item.iface}` : ""}
                               {item.preferred ? " · 首选" : ""}
                             </span>
@@ -327,28 +399,30 @@ export function EndpointDrawer({
                   </div>
                   <div className="ep-address-row">
                     <div className="ep-address-main">
-                      <strong>{endpointUrl(endpoint)}</strong>
+                      <strong>{endpointUrl(endpoint) || "未获取可用 URL"}</strong>
                       <span>{endpoint.url ? "配置" : "推断"}</span>
                     </div>
-                    <div className="ep-address-actions">
-                      <CopyButton
-                        value={endpointUrl(endpoint)}
-                        variant="chip"
-                        iconOnly
-                        title="复制 URL"
-                        toast={`已复制 ${endpointUrl(endpoint)}`}
-                      />
-                      <a
-                        className="icon-btn"
-                        href={endpointUrl(endpoint)}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label="打开 URL"
-                        title="打开 URL"
-                      >
-                        <ExternalLink size={14} />
-                      </a>
-                    </div>
+                    {endpointUrl(endpoint) && (
+                      <div className="ep-address-actions">
+                        <CopyButton
+                          value={endpointUrl(endpoint)}
+                          variant="chip"
+                          iconOnly
+                          title="复制 URL"
+                          toast={`已复制 ${endpointUrl(endpoint)}`}
+                        />
+                        <a
+                          className="icon-btn"
+                          href={endpointUrl(endpoint)}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label="打开 URL"
+                          title="打开 URL"
+                        >
+                          <ExternalLink size={14} />
+                        </a>
+                      </div>
+                    )}
                   </div>
                 </div>
 

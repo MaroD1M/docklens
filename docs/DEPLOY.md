@@ -120,6 +120,14 @@ docker compose -f docker-compose.pull.yml up -d
 
 预构建镜像的版本由 `.env` 中的 `DOCKLENS_VERSION` 决定。群晖使用 `docker-compose.synology.yml` 时，升级需要修改其中的 image 标签或拉取新的版本。升级前建议备份 `./data`。
 
+## 运行状态与降级
+
+- Docker 不可用时，`/api/v1/overview` 仍返回 HTTP `200`，并在 `warnings` 中包含 `DOCKER_UNAVAILABLE`；不会把整个接口变成 HTTP 错误。
+- 同一情况下 `/healthz` 返回 `status=degraded`，HTTP 状态仍为 `200`。
+- UI 会把状态显示为“运行异常”，并保留最近一次成功快照；恢复后自动回到“实时”。
+- 首次成功加载前，UI 使用内置演示数据，状态显示为“离线演示”。
+- 连接中断且已有数据时显示“数据过期”，继续展示最后已知结果并尝试轮询恢复。
+
 ## 故障排查
 
 无法读取 Docker 数据时，先确认 socket 存在并已挂载：

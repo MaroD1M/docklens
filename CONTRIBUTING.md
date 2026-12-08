@@ -54,6 +54,7 @@ make test
 - 界面变化请附截图
 - 修复问题请关联 Issue
 - 新功能请先通过 Issue 讨论范围
+- UI 或版本变化时同步更新 `docs/screenshots/`、README 截图引用，以及所有带版本号的示例（如 Synology YAML、`.env.example`、`docs/API.md`）
 
 ## 许可
 

@@ -1,14 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import {
-  ChevronRight,
-  Command,
-  Menu,
-  RefreshCw,
-  Search,
-} from "lucide-react";
-import { containers, endpoints } from "../../data/mock";
-import { requestRefresh } from "../../lib/api";
+import { ChevronRight, Menu, RefreshCw, Search } from "lucide-react";
+import { useData } from "../../data/DataProvider";
+import { dataStatusLabels } from "../../lib/format";
 
 const pageNames: Record<string, string> = {
   "/": "总览",
@@ -22,61 +16,15 @@ const pageNames: Record<string, string> = {
 
 interface TopBarProps {
   onMenu: () => void;
+  navOpen: boolean;
 }
 
-export function TopBar({ onMenu }: TopBarProps) {
+export function TopBar({ onMenu, navOpen }: TopBarProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const pageName = pageNames[location.pathname] ?? "总览";
+  const { status, snapshot, scanning, lastUpdated, refresh, error } = useData();
   const [query, setQuery] = useState("");
-  const [countdown, setCountdown] = useState(30);
-  const [scanning, setScanning] = useState(false);
-  const [source, setSource] = useState<"live" | "mock">("mock");
-  const timer = useRef<number | undefined>(undefined);
-  const searchRef = useRef<HTMLInputElement | null>(null);
-
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      setCountdown((current) => (current <= 1 ? 30 : current - 1));
-    }, 1000);
-    return () => window.clearInterval(id);
-  }, []);
-
-  useEffect(() => {
-    if (countdown === 1 && source === "live") {
-      void requestRefresh();
-    }
-  }, [countdown, source]);
-
-  useEffect(() => {
-    const syncSource = (event: Event) => {
-      const value = (event as CustomEvent<string>).detail;
-      setSource(value === "live" ? "live" : "mock");
-    };
-    window.addEventListener("docklens:source", syncSource);
-    return () => window.removeEventListener("docklens:source", syncSource);
-  }, []);
-
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        searchRef.current?.focus();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
-
-  const refresh = () => {
-    setScanning(true);
-    void requestRefresh();
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setScanning(false), 1300);
-    setCountdown(30);
-  };
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -84,10 +32,21 @@ export function TopBar({ onMenu }: TopBarProps) {
     navigate(value ? `/endpoints?q=${encodeURIComponent(value)}` : "/endpoints");
   };
 
+  const updatedLabel = lastUpdated
+    ? new Date(lastUpdated).toLocaleTimeString("zh-CN", { hour12: false })
+    : "—";
+
   return (
     <header className={`topbar ${scanning ? "is-scanning" : ""}`}>
       <div className="topbar-left">
-        <button type="button" className="icon-btn mobile-menu" aria-label="打开导航" onClick={onMenu}>
+        <button
+          type="button"
+          className="icon-btn mobile-menu"
+          aria-label="打开导航"
+          aria-expanded={navOpen}
+          aria-controls="app-sidebar"
+          onClick={onMenu}
+        >
           <Menu size={18} />
         </button>
         <div className="breadcrumb">
@@ -95,36 +54,48 @@ export function TopBar({ onMenu }: TopBarProps) {
           <ChevronRight size={13} />
           <strong>{pageName}</strong>
         </div>
-        <div className="scan-status">
-          <span className={`status-dot ${source === "live" ? "status-running" : "status-stale"} status-pulse`} />
-          <span>{source === "live" ? "实时" : "演示"}</span>
+        <div
+          className="scan-status"
+          role="status"
+          aria-live="polite"
+          title={status === "live" ? undefined : error ?? undefined}
+        >
+          <span
+            className={`status-dot ${
+              status === "live" ? "status-running" : "status-stale"
+            } ${status === "live" ? "status-pulse" : ""}`}
+          />
+          <span>{dataStatusLabels[status]}</span>
           <span className="scan-status-divider" />
-          <span className="mono">{containers.length} 容器 / {endpoints.length} 端点</span>
+          <span className="mono">
+            {snapshot.containers.length} 容器 / {snapshot.endpoints.length} 端点
+          </span>
         </div>
       </div>
 
       <form className="global-search" onSubmit={submit}>
         <Search size={16} />
         <input
-          ref={searchRef}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="搜索容器、IP 或端口"
           aria-label="搜索容器、IP 或端口"
         />
-        <kbd>
-          <Command size={11} /> K
-        </kbd>
+        <kbd>Ctrl K</kbd>
       </form>
 
       <div className="topbar-right">
         <div className="refresh-meta">
-          <span className="mono">{scanning ? "扫描中" : `${countdown}s`}</span>
+          <span className="mono" title="最近一次成功刷新">
+            {scanning ? "扫描中" : updatedLabel}
+          </span>
           <button
             type="button"
             className={`icon-btn ${scanning ? "is-spinning" : ""}`}
-            aria-label="刷新"
-            onClick={refresh}
+            aria-label="立即刷新"
+            title="立即刷新"
+            onClick={() => void refresh()}
+            disabled={scanning}
           >
             <RefreshCw size={16} />
           </button>

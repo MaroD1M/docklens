@@ -16,6 +16,25 @@ try {
   document.documentElement.dataset.theme = "dark";
 }
 
+async function applyServerSettings(): Promise<void> {
+  try {
+    const response = await fetch("/api/v1/settings", { headers: { Accept: "application/json" } });
+    if (!response.ok) return;
+    const data = (await response.json()) as Record<string, unknown> | null;
+    if (!data || typeof data !== "object" || Array.isArray(data)) return;
+    const root = document.documentElement;
+    if (data.theme === "light" || data.theme === "dark") root.dataset.theme = data.theme;
+    if (typeof data.animations === "boolean") root.dataset.motion = data.animations ? "on" : "off";
+    if (data.density === "compact" || data.density === "comfortable") {
+      root.dataset.density = data.density;
+    }
+  } catch {
+    return;
+  }
+}
+
+void applyServerSettings();
+
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <DataProvider>

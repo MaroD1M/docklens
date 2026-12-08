@@ -1,7 +1,6 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { useDataVersion } from "../../data/DataProvider";
 import { Braces, Code2, FileJson, Link2, ListChecks, Table2, Waypoints } from "lucide-react";
-import { endpoints } from "../../data/mock";
+import { useEndpoints } from "../../data/DataProvider";
 import { endpointAddress, endpointUrl, primaryIp, sourceLabels } from "../../lib/format";
 import { Badge } from "../ui/Badge";
 import { CopyButton } from "../ui/CopyButton";
@@ -23,13 +22,25 @@ function escapeCell(value: string): string {
 }
 
 export function BatchCopyCenter() {
-  const dataVersion = useDataVersion();
+  const allEndpoints = useEndpoints();
+  const endpoints = useMemo(
+    () => allEndpoints.filter((endpoint) => !endpoint.hidden),
+    [allEndpoints],
+  );
   const [selectedKey, setSelectedKey] = useState<FormatKey>("address");
 
   const formats = useMemo<FormatItem[]>(() => {
-    const ipList = Array.from(new Set(endpoints.map((endpoint) => primaryIp(endpoint)))).join("\n");
-    const addressList = endpoints.map((endpoint) => endpointAddress(endpoint)).join("\n");
-    const urlList = endpoints.map((endpoint) => endpointUrl(endpoint)).join("\n");
+    const ipList = Array.from(
+      new Set(endpoints.map((endpoint) => primaryIp(endpoint)).filter(Boolean)),
+    ).join("\n");
+    const addressList = endpoints
+      .map((endpoint) => endpointAddress(endpoint))
+      .filter((value) => value && value !== "—")
+      .join("\n");
+    const urlList = endpoints
+      .map((endpoint) => endpointUrl(endpoint))
+      .filter(Boolean)
+      .join("\n");
 
     const markdown = [
       "| 服务 | 网络 | 地址 | 协议 | 来源 |",
@@ -61,7 +72,10 @@ export function BatchCopyCenter() {
     );
 
     const composeLines = endpoints
-      .filter((endpoint) => endpoint.containerPort)
+      .filter(
+        (endpoint) =>
+          endpoint.source === "PUBLISHED" && endpoint.containerPort && !endpoint.hidden,
+      )
       .map(
         (endpoint) =>
           `  - "${endpoint.port}:${endpoint.containerPort}/${endpoint.protocol}"  # ${endpoint.service}`,
@@ -112,7 +126,7 @@ export function BatchCopyCenter() {
         value: compose,
       },
     ];
-  }, [dataVersion]);
+  }, [endpoints]);
 
   const selected = formats.find((format) => format.key === selectedKey) ?? formats[0];
 
@@ -167,13 +181,13 @@ export function BatchCopyCenter() {
             toast={`已复制${selected.label}`}
           />
         </div>
-        <pre className="tools-pre" aria-label={`${selected.label}预览`}>
+        <pre className="tools-pre" aria-label={`${selected.label}预览`} tabIndex={0}>
           {selected.value}
         </pre>
       </div>
 
       <p className="tools-hint tools-preview-note">
-        <Braces size={12} aria-hidden="true" /> 含隐藏与过期端点。
+        <Braces size={12} aria-hidden="true" /> 已排除隐藏端点；Compose 仅导出已发布映射。
       </p>
     </HoloCard>
   );

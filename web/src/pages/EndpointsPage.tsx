@@ -17,9 +17,8 @@ import {
   X,
 } from "lucide-react";
 import type { Endpoint, EndpointScope, EndpointSource } from "../types";
-import { endpoints, networks } from "../data/mock";
-import { useDataVersion } from "../data/DataProvider";
-import { patchEndpoint } from "../lib/api";
+import { useData, useEndpoints, useNetworks } from "../data/DataProvider";
+import { exportEndpoints, exportFormatLabels, type ExportFormat } from "../lib/export";
 import {
   classNames,
   copyText,
@@ -44,25 +43,28 @@ type SourceFilter = EndpointSource | "ALL";
 type ProtocolFilter = "ALL" | Endpoint["protocol"];
 type ViewMode = "table" | "cards";
 type CopyMode = "ip" | "address" | "url";
+type SortKey = "service" | "port" | "ip" | "updated";
+type SortDir = "asc" | "desc";
+
+const pageSize = 50;
+
+const sortOptions: Array<{ value: `${SortKey}:${SortDir}`; label: string }> = [
+  { value: "service:asc", label: "服务 A → Z" },
+  { value: "service:desc", label: "服务 Z → A" },
+  { value: "port:asc", label: "端口升序" },
+  { value: "port:desc", label: "端口降序" },
+  { value: "ip:asc", label: "IP 升序" },
+  { value: "updated:desc", label: "最近更新" },
+];
+
+function compareEndpoints(a: Endpoint, b: Endpoint, key: SortKey): number {
+  if (key === "port") return a.port - b.port;
+  if (key === "ip") return primaryIp(a).localeCompare(primaryIp(b), "zh-CN", { numeric: true });
+  if (key === "updated") return a.updatedAt.localeCompare(b.updatedAt);
+  return a.service.localeCompare(b.service, "zh-CN", { numeric: true });
+}
 
 type BadgeTone = "cyan" | "blue" | "green" | "amber" | "red" | "muted" | "violet";
-
-const scopeOptions: Array<{ value: ScopeFilter; label: string }> = [
-  { value: "ALL", label: "全部" },
-  { value: "HOST", label: "宿主机" },
-  { value: "CONTAINER", label: "容器内" },
-  { value: "LAN", label: "局域网" },
-  { value: "HOST_NET", label: "host 网络" },
-];
-
-const sourceOptions: Array<{ value: SourceFilter; label: string }> = [
-  { value: "ALL", label: "全部" },
-  { value: "PUBLISHED", label: "发布" },
-  { value: "EXPOSED", label: "内部" },
-  { value: "HOST_LISTENER", label: "监听" },
-  { value: "PROXY_LABEL", label: "反代" },
-  { value: "INFERRED", label: "推断" },
-];
 
 const protocolOptions: Array<{ value: ProtocolFilter; label: string }> = [
   { value: "ALL", label: "全部" },
@@ -94,47 +96,10 @@ function displayStatus(
   return { label: statusLabels[endpoint.status], dot: endpoint.status };
 }
 
-function downloadJson(filename: string, payload: unknown): void {
-  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
-}
-
-function exportRecord(endpoint: Endpoint, hidden: boolean, favorite: boolean) {
-  return {
-    id: endpoint.id,
-    service: endpoint.service,
-    container: endpoint.container,
-    image: endpoint.image,
-    stack: endpoint.stack ?? null,
-    scope: endpoint.scope,
-    scopeLabel: scopeLabels[endpoint.scope],
-    source: endpoint.source,
-    sourceLabel: sourceLabels[endpoint.source],
-    status: hidden ? "hidden" : endpoint.status,
-    ip: primaryIp(endpoint),
-    port: endpoint.port,
-    protocol: endpoint.protocol,
-    containerPort: endpoint.containerPort ?? null,
-    network: endpoint.network,
-    address: endpointAddress(endpoint),
-    url: endpointUrl(endpoint),
-    tags: endpoint.tags,
-    hidden,
-    favorite,
-    confidence: endpoint.confidence,
-    updatedAt: endpoint.updatedAt,
-  };
-}
-
 export function EndpointsPage() {
-  const dataVersion = useDataVersion();
+  const endpoints = useEndpoints();
+  const networks = useNetworks();
+  const { updateEndpointMeta, status } = useData();
   const [searchParams] = useSearchParams();
   const queryParam = searchParams.get("q") ?? "";
 
@@ -148,18 +113,14 @@ export function EndpointsPage() {
   );
   const [activeId, setActiveId] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
-  const [hiddenMap, setHiddenMap] = useState<Record<string, boolean>>(() => {
-    const initial: Record<string, boolean> = {};
-    for (const endpoint of endpoints) initial[endpoint.id] = endpoint.hidden;
-    return initial;
-  });
-  const [favoriteMap, setFavoriteMap] = useState<Record<string, boolean>>(() => {
-    const initial: Record<string, boolean> = {};
-    for (const endpoint of endpoints) initial[endpoint.id] = endpoint.favorite;
-    return initial;
-  });
+  const [sort, setSort] = useState<`${SortKey}:${SortDir}`>("service:asc");
+  const [page, setPage] = useState(1);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
 
   const selectAllRef = useRef<HTMLInputElement | null>(null);
+  const exportRef = useRef<HTMLDivElement | null>(null);
+  const searchBoxRef = useRef<HTMLDivElement | null>(null);
   const { push } = useToast();
 
   useEffect(() => {
@@ -167,40 +128,99 @@ export function EndpointsPage() {
   }, [queryParam]);
 
   useEffect(() => {
-    const hidden: Record<string, boolean> = {};
-    const favorite: Record<string, boolean> = {};
-    for (const endpoint of endpoints) {
-      hidden[endpoint.id] = endpoint.hidden;
-      favorite[endpoint.id] = endpoint.favorite;
-    }
-    setHiddenMap(hidden);
-    setFavoriteMap(favorite);
-  }, [dataVersion]);
+    setPage(1);
+  }, [keyword, scope, source, protocol, showHidden, sort]);
 
-  const networkById = useMemo(() => new Map(networks.map((item) => [item.id, item])), [dataVersion]);
-  const networkByName = useMemo(() => new Map(networks.map((item) => [item.name, item])), [dataVersion]);
+  useEffect(() => {
+    if (!exportOpen) return;
+    const first = exportRef.current?.querySelector<HTMLButtonElement>(".ep-export-menu button");
+    window.setTimeout(() => first?.focus(), 0);
+    const onPointerDown = (event: MouseEvent) => {
+      if (!exportRef.current?.contains(event.target as Node)) setExportOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setExportOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [exportOpen]);
+
+  useEffect(() => {
+    if (!helpOpen) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (!searchBoxRef.current?.contains(event.target as Node)) setHelpOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setHelpOpen(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [helpOpen]);
+
+  const scopeOptions = useMemo<Array<{ value: ScopeFilter; label: string }>>(() => {
+    const present = new Set(endpoints.map((endpoint) => endpoint.scope));
+    return [
+      { value: "ALL", label: "全部" },
+      ...(Object.keys(scopeLabels) as EndpointScope[])
+        .filter((value) => present.has(value))
+        .map((value) => ({ value, label: scopeLabels[value] })),
+    ];
+  }, [endpoints]);
+
+  const sourceOptions = useMemo<Array<{ value: SourceFilter; label: string }>>(() => {
+    const present = new Set(endpoints.map((endpoint) => endpoint.source));
+    return [
+      { value: "ALL", label: "全部" },
+      ...(Object.keys(sourceLabels) as EndpointSource[])
+        .filter((value) => present.has(value))
+        .map((value) => ({ value, label: sourceLabels[value] })),
+    ];
+  }, [endpoints]);
+
+  const networkById = useMemo(() => new Map(networks.map((item) => [item.id, item])), [networks]);
+  const networkByName = useMemo(() => new Map(networks.map((item) => [item.name, item])), [networks]);
 
   const getNetwork = (endpoint: Endpoint) =>
     networkById.get(endpoint.networkId ?? "") ?? networkByName.get(endpoint.network);
 
-  const isHidden = (endpoint: Endpoint) => hiddenMap[endpoint.id] ?? endpoint.hidden;
-  const isFavorite = (endpoint: Endpoint) => favoriteMap[endpoint.id] ?? endpoint.favorite;
+  const isHidden = (endpoint: Endpoint) => endpoint.hidden;
+  const isFavorite = (endpoint: Endpoint) => endpoint.favorite;
 
   const visibleEndpoints = useMemo(() => {
     const includeHidden = showHidden || queryRequestsHidden(keyword);
     return endpoints.filter((endpoint) => {
-      const hidden = hiddenMap[endpoint.id] ?? endpoint.hidden;
-      if (!includeHidden && hidden) return false;
+      if (!includeHidden && endpoint.hidden) return false;
       if (scope !== "ALL" && endpoint.scope !== scope) return false;
       if (source !== "ALL" && endpoint.source !== source) return false;
       if (protocol !== "ALL" && endpoint.protocol !== protocol) return false;
-      return matchesEndpointQuery(endpoint, keyword, hidden);
+      return matchesEndpointQuery(endpoint, keyword, endpoint.hidden);
     });
-  }, [keyword, scope, source, protocol, showHidden, hiddenMap, dataVersion]);
+  }, [endpoints, keyword, scope, source, protocol, showHidden]);
+
+  const sortedEndpoints = useMemo(() => {
+    const [key, dir] = sort.split(":") as [SortKey, SortDir];
+    const sorted = [...visibleEndpoints].sort((a, b) => compareEndpoints(a, b, key));
+    return dir === "desc" ? sorted.reverse() : sorted;
+  }, [visibleEndpoints, sort]);
+
+  const totalPages = Math.max(1, Math.ceil(sortedEndpoints.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const pagedEndpoints = useMemo(
+    () => sortedEndpoints.slice((currentPage - 1) * pageSize, currentPage * pageSize),
+    [sortedEndpoints, currentPage],
+  );
 
   const hiddenCount = useMemo(
-    () => endpoints.filter((endpoint) => hiddenMap[endpoint.id] ?? endpoint.hidden).length,
-    [hiddenMap, dataVersion],
+    () => endpoints.filter((endpoint) => endpoint.hidden).length,
+    [endpoints],
   );
 
   const activeFilters = useMemo(() => {
@@ -215,10 +235,24 @@ export function EndpointsPage() {
 
   const selectedEndpoints = useMemo(
     () => endpoints.filter((endpoint) => selected.has(endpoint.id)),
-    [selected, dataVersion],
+    [selected, endpoints],
   );
 
   const visibleIds = useMemo(() => visibleEndpoints.map((endpoint) => endpoint.id), [visibleEndpoints]);
+
+  useEffect(() => {
+    setSelected((current) => {
+      if (current.size === 0) return current;
+      const visible = new Set(visibleIds);
+      let changed = false;
+      const next = new Set<string>();
+      for (const id of current) {
+        if (visible.has(id)) next.add(id);
+        else changed = true;
+      }
+      return changed ? next : current;
+    });
+  }, [visibleIds]);
   const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selected.has(id));
 
   useEffect(() => {
@@ -258,7 +292,7 @@ export function EndpointsPage() {
   };
 
   const copySelection = async (mode: CopyMode) => {
-    const targets = selected.size > 0 ? selectedEndpoints : visibleEndpoints;
+    const targets = selectedEndpoints.length > 0 ? selectedEndpoints : visibleEndpoints;
     if (targets.length === 0) {
       push("没有可复制的端点", "warning");
       return;
@@ -279,54 +313,65 @@ export function EndpointsPage() {
     );
   };
 
-  const exportEndpoints = (targets: Endpoint[], suffix: string) => {
-    if (targets.length === 0) {
+  const handleExport = (format: ExportFormat) => {
+    if (exportTargets.length === 0) {
       push("没有可导出的端点", "warning");
       return;
     }
-    const date = new Date().toISOString().slice(0, 10);
-    downloadJson(`docklens-endpoints-${suffix}-${date}.json`, {
-      exportedAt: new Date().toISOString(),
-      total: targets.length,
-      endpoints: targets.map((endpoint) =>
-        exportRecord(endpoint, isHidden(endpoint), isFavorite(endpoint)),
-      ),
-    });
-    push(`已导出 ${targets.length} 个端点`);
+    const { label } = exportEndpoints(format, exportTargets, exportSuffix);
+    setExportOpen(false);
+    push(`已导出 ${exportTargets.length} 个端点为 ${label}`);
   };
 
-  const toggleFavorite = (id: string) => {
+  const toggleFavorite = async (id: string) => {
     const endpoint = endpoints.find((item) => item.id === id);
     if (!endpoint) return;
-    const next = !(favoriteMap[id] ?? endpoint.favorite);
-    setFavoriteMap((current) => ({ ...current, [id]: next }));
-    void patchEndpoint(id, { favorite: next }).then((saved) => {
-      if (!saved) push("已更新本地状态，服务端未保存", "warning");
-    });
-    push(`${next ? "已收藏" : "已取消收藏"} ${endpoint.service}`);
+    const next = !endpoint.favorite;
+    const saved = await updateEndpointMeta(id, { favorite: next });
+    if (saved) {
+      push(`${next ? "已收藏" : "已取消收藏"} ${endpoint.service}`, "success");
+    } else {
+      push(
+        `${next ? "收藏" : "取消收藏"} ${endpoint.service} 未保存，服务端状态可能稍后回滚`,
+        "warning",
+      );
+    }
   };
 
-  const toggleHidden = (id: string) => {
+  const toggleHidden = async (id: string) => {
     const endpoint = endpoints.find((item) => item.id === id);
     if (!endpoint) return;
-    const next = !(hiddenMap[id] ?? endpoint.hidden);
-    setHiddenMap((current) => ({ ...current, [id]: next }));
-    void patchEndpoint(id, { hidden: next }).then((saved) => {
-      if (!saved) push("已更新本地状态，服务端未保存", "warning");
-    });
-    push(`${next ? "已隐藏" : "已取消隐藏"} ${endpoint.service}`);
+    const next = !endpoint.hidden;
+    const saved = await updateEndpointMeta(id, { hidden: next });
+    if (saved) {
+      push(`${next ? "已隐藏" : "已取消隐藏"} ${endpoint.service}`, "success");
+    } else {
+      push(
+        `${next ? "隐藏" : "取消隐藏"} ${endpoint.service} 未保存，服务端状态可能稍后回滚`,
+        "warning",
+      );
+    }
   };
 
+  const activeIndex = activeId
+    ? sortedEndpoints.findIndex((endpoint) => endpoint.id === activeId)
+    : -1;
   const activeEndpoint = activeId
     ? endpoints.find((endpoint) => endpoint.id === activeId) ?? null
     : null;
 
-  const exportTargets = selected.size > 0 ? selectedEndpoints : visibleEndpoints;
-  const exportSuffix = selected.size > 0 ? "selected" : "filtered";
+  const goToNeighbor = (offset: number) => {
+    if (activeIndex < 0) return;
+    const next = sortedEndpoints[activeIndex + offset];
+    if (next) setActiveId(next.id);
+  };
+
+  const exportTargets = selectedEndpoints.length > 0 ? selectedEndpoints : sortedEndpoints;
+  const exportSuffix = selectedEndpoints.length > 0 ? "selected" : "filtered";
   const filterSummary = activeFilters.join(" · ");
 
   return (
-    <div className={classNames("page ep-page", selected.size > 0 && "ep-page-selected")}>
+    <div className={classNames("page ep-page", selectedEndpoints.length > 0 && "ep-page-selected")}>
       <header className="page-head">
         <div>
           <h1 className="page-title">端点</h1>
@@ -346,21 +391,67 @@ export function EndpointsPage() {
           >
             <Copy size={14} /> 复制
           </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => exportEndpoints(exportTargets, exportSuffix)}
-            disabled={exportTargets.length === 0}
-            title="导出选中端点，未选中时导出当前结果"
-          >
-            <Download size={14} /> 导出
-          </button>
+          <div className="ep-export" ref={exportRef}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => setExportOpen((value) => !value)}
+              disabled={exportTargets.length === 0}
+              aria-haspopup="menu"
+              aria-expanded={exportOpen}
+              title="导出选中端点，未选中时导出当前结果"
+            >
+              <Download size={14} /> 导出
+            </button>
+            {exportOpen && (
+              <div
+                className="ep-export-menu"
+                role="menu"
+                aria-label="导出格式"
+                onKeyDown={(event) => {
+                  const buttons = Array.from(
+                    exportRef.current?.querySelectorAll<HTMLButtonElement>(".ep-export-menu button") ??
+                      [],
+                  );
+                  const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
+                  if (event.key === "Escape") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setExportOpen(false);
+                    exportRef.current
+                      ?.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')
+                      ?.focus();
+                    return;
+                  }
+                  let next = current;
+                  if (event.key === "ArrowDown") next = (current + 1) % buttons.length;
+                  else if (event.key === "ArrowUp") next = (current - 1 + buttons.length) % buttons.length;
+                  else if (event.key === "Home") next = 0;
+                  else if (event.key === "End") next = buttons.length - 1;
+                  else return;
+                  event.preventDefault();
+                  buttons[next]?.focus();
+                }}
+              >
+                {(Object.keys(exportFormatLabels) as ExportFormat[]).map((format) => (
+                  <button
+                    key={format}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => handleExport(format)}
+                  >
+                    {exportFormatLabels[format]}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
       <div className="ep-toolbar">
         <div className="ep-toolbar-row">
-          <div className="ep-search">
+          <div className="ep-search" ref={searchBoxRef}>
             <Search size={15} />
             <input
               value={keyword}
@@ -383,10 +474,28 @@ export function EndpointsPage() {
               type="button"
               className="ep-search-help"
               aria-label="搜索语法"
-              title=":8080 端口 · ip: 前缀 · net: 网络 · tag: 标签 · proto: · source: · scope: · hidden:true"
+              aria-expanded={helpOpen}
+              aria-controls="ep-search-syntax"
+              title="搜索语法"
+              onClick={() => setHelpOpen((value) => !value)}
             >
               <CircleHelp size={14} />
             </button>
+            {helpOpen && (
+              <div className="ep-search-syntax" id="ep-search-syntax" role="note">
+                <strong>搜索语法</strong>
+                <dl>
+                  <div><dt><code>:8080</code></dt><dd>端口或端口范围</dd></div>
+                  <div><dt><code>ip:192.168.</code></dt><dd>IP 前缀</dd></div>
+                  <div><dt><code>net:bridge</code></dt><dd>网络名</dd></div>
+                  <div><dt><code>tag:media</code></dt><dd>标签</dd></div>
+                  <div><dt><code>proto:udp</code></dt><dd>协议</dd></div>
+                  <div><dt><code>scope:lan</code></dt><dd>作用域</dd></div>
+                  <div><dt><code>source:published</code></dt><dd>来源</dd></div>
+                  <div><dt><code>hidden:true</code></dt><dd>仅显示隐藏端点</dd></div>
+                </dl>
+              </div>
+            )}
           </div>
           <div className="segmented ep-view-toggle" role="group" aria-label="视图切换">
             <button
@@ -406,6 +515,20 @@ export function EndpointsPage() {
               <LayoutGrid size={13} /> 卡片
             </button>
           </div>
+          <label className="ep-sort">
+            <span>排序</span>
+            <select
+              value={sort}
+              onChange={(event) => setSort(event.target.value as `${SortKey}:${SortDir}`)}
+              aria-label="端点排序"
+            >
+              {sortOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
 
         <div className="ep-toolbar-row ep-filters">
@@ -474,12 +597,26 @@ export function EndpointsPage() {
       {visibleEndpoints.length === 0 ? (
         <div className="holo-card ep-empty-wrap">
           <EmptyState
-            title="无匹配端点"
-            description="调整搜索条件或清除筛选。"
+            title={
+              endpoints.length === 0
+                ? status === "degraded"
+                  ? "Docker 暂不可用"
+                  : "暂无端点"
+                : "无匹配端点"
+            }
+            description={
+              endpoints.length === 0
+                ? status === "degraded"
+                  ? "无法读取 Docker 数据，检查 socket 或容器状态后重试。"
+                  : "尚未读取到任何端点，检查容器端口映射后重试。"
+                : "调整搜索条件或清除筛选。"
+            }
             action={
-              <button type="button" className="btn btn-sm" onClick={clearFilters}>
-                清除筛选
-              </button>
+              endpoints.length === 0 ? undefined : (
+                <button type="button" className="btn btn-sm" onClick={clearFilters}>
+                  清除筛选
+                </button>
+              )
             }
           />
         </div>
@@ -495,7 +632,8 @@ export function EndpointsPage() {
                     className="ep-checkbox"
                     checked={allSelected}
                     onChange={toggleSelectAll}
-                    aria-label="选择全部可见端点"
+                    aria-label="选择全部筛选结果（所有页）"
+                    title="选择全部筛选结果（所有页）"
                   />
                 </th>
                 <th>状态</th>
@@ -510,7 +648,7 @@ export function EndpointsPage() {
               </tr>
             </thead>
             <tbody>
-              {visibleEndpoints.map((endpoint) => {
+              {pagedEndpoints.map((endpoint) => {
                 const hidden = isHidden(endpoint);
                 const favorite = isFavorite(endpoint);
                 const status = displayStatus(endpoint, hidden);
@@ -610,23 +748,35 @@ export function EndpointsPage() {
                           title="复制端点"
                           toast={`已复制 ${address}`}
                         />
-                        <a
-                          className="icon-btn"
-                          href={url}
-                          target="_blank"
-                          rel="noreferrer"
-                          aria-label={`打开 ${endpoint.service}`}
-                          title="打开 URL"
-                        >
-                          <ExternalLink size={15} />
-                        </a>
+                        {url ? (
+                          <a
+                            className="icon-btn"
+                            href={url}
+                            target="_blank"
+                            rel="noreferrer"
+                            aria-label={`打开 ${endpoint.service}`}
+                            title="打开 URL"
+                          >
+                            <ExternalLink size={15} />
+                          </a>
+                        ) : (
+                          <button
+                            type="button"
+                            className="icon-btn"
+                            disabled
+                            aria-label="无可用访问地址"
+                            title="无可用访问地址"
+                          >
+                            <ExternalLink size={15} />
+                          </button>
+                        )}
                         <button
                           type="button"
                           className={classNames("icon-btn", favorite && "ep-icon-active")}
                           aria-label={favorite ? "取消收藏" : "收藏端点"}
                           aria-pressed={favorite}
                           title={favorite ? "取消收藏" : "收藏"}
-                          onClick={() => toggleFavorite(endpoint.id)}
+                          onClick={() => void toggleFavorite(endpoint.id)}
                         >
                           <Star size={15} fill={favorite ? "currentColor" : "none"} />
                         </button>
@@ -636,7 +786,7 @@ export function EndpointsPage() {
                           aria-label={hidden ? "取消隐藏" : "隐藏端点"}
                           aria-pressed={hidden}
                           title={hidden ? "取消隐藏" : "隐藏"}
-                          onClick={() => toggleHidden(endpoint.id)}
+                          onClick={() => void toggleHidden(endpoint.id)}
                         >
                           {hidden ? <Eye size={15} /> : <EyeOff size={15} />}
                         </button>
@@ -659,7 +809,7 @@ export function EndpointsPage() {
         </div>
       ) : (
         <div className="ep-card-grid">
-          {visibleEndpoints.map((endpoint) => {
+          {pagedEndpoints.map((endpoint) => {
             const hidden = isHidden(endpoint);
             const favorite = isFavorite(endpoint);
             const status = displayStatus(endpoint, hidden);
@@ -742,16 +892,22 @@ export function EndpointsPage() {
                   >
                     <PanelRight size={13} /> 详情
                   </button>
-                  <a className="btn btn-sm" href={url} target="_blank" rel="noreferrer">
-                    <ExternalLink size={13} /> 打开
-                  </a>
+                  {url ? (
+                    <a className="btn btn-sm" href={url} target="_blank" rel="noreferrer">
+                      <ExternalLink size={13} /> 打开
+                    </a>
+                  ) : (
+                    <span className="btn btn-sm is-disabled" aria-disabled="true">
+                      <ExternalLink size={13} /> 无地址
+                    </span>
+                  )}
                   <button
                     type="button"
                     className={classNames("icon-btn", favorite && "ep-icon-active")}
                     aria-label={favorite ? "取消收藏" : "收藏端点"}
                     aria-pressed={favorite}
                     title={favorite ? "取消收藏" : "收藏"}
-                    onClick={() => toggleFavorite(endpoint.id)}
+                    onClick={() => void toggleFavorite(endpoint.id)}
                   >
                     <Star size={15} fill={favorite ? "currentColor" : "none"} />
                   </button>
@@ -761,7 +917,7 @@ export function EndpointsPage() {
                     aria-label={hidden ? "取消隐藏" : "隐藏端点"}
                     aria-pressed={hidden}
                     title={hidden ? "取消隐藏" : "隐藏"}
-                    onClick={() => toggleHidden(endpoint.id)}
+                    onClick={() => void toggleHidden(endpoint.id)}
                   >
                     {hidden ? <Eye size={15} /> : <EyeOff size={15} />}
                   </button>
@@ -772,10 +928,52 @@ export function EndpointsPage() {
         </div>
       )}
 
-      {selected.size > 0 && (
+      {sortedEndpoints.length > pageSize && (
+        <nav className="ep-pagination" aria-label="端点分页">
+          <span className="ep-pagination-info">
+            第 {currentPage} / {totalPages} 页 · 共 {sortedEndpoints.length} 条
+          </span>
+          <div className="ep-pagination-actions">
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setPage(1)}
+              disabled={currentPage <= 1}
+            >
+              首页
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setPage(currentPage - 1)}
+              disabled={currentPage <= 1}
+            >
+              上一页
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setPage(currentPage + 1)}
+              disabled={currentPage >= totalPages}
+            >
+              下一页
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => setPage(totalPages)}
+              disabled={currentPage >= totalPages}
+            >
+              末页
+            </button>
+          </div>
+        </nav>
+      )}
+
+      {selectedEndpoints.length > 0 && (
         <div className="ep-bulk-bar" role="region" aria-label="批量操作">
           <div className="ep-bulk-count">
-            <CheckCheck size={14} /> 已选 <strong>{selected.size}</strong>
+            <CheckCheck size={14} /> 已选 <strong>{selectedEndpoints.length}</strong>
           </div>
           <button
             type="button"
@@ -807,11 +1005,11 @@ export function EndpointsPage() {
           <button
             type="button"
             className="copy-btn"
-            onClick={() => exportEndpoints(selectedEndpoints, "selected")}
+            onClick={() => handleExport("json")}
             title="导出选中端点为 JSON"
           >
             <Download size={13} />
-            <span>导出</span>
+            <span>导出 JSON</span>
           </button>
           <button
             type="button"
@@ -832,8 +1030,10 @@ export function EndpointsPage() {
           hidden={isHidden(activeEndpoint)}
           favorite={isFavorite(activeEndpoint)}
           onClose={() => setActiveId(null)}
-          onToggleFavorite={() => toggleFavorite(activeEndpoint.id)}
-          onToggleHidden={() => toggleHidden(activeEndpoint.id)}
+          onToggleFavorite={() => void toggleFavorite(activeEndpoint.id)}
+          onToggleHidden={() => void toggleHidden(activeEndpoint.id)}
+          onPrev={activeIndex > 0 ? () => goToNeighbor(-1) : undefined}
+          onNext={activeIndex >= 0 && activeIndex < sortedEndpoints.length - 1 ? () => goToNeighbor(1) : undefined}
         />
       )}
     </div>

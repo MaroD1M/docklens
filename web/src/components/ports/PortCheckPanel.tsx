@@ -59,6 +59,12 @@ export function PortCheckPanel({ endpoints }: PortCheckPanelProps) {
     if (!touched.current && host.ip) setIp(host.ip);
   }, [host.ip]);
 
+  useEffect(() => {
+    window.clearTimeout(timer.current);
+    setScanning(false);
+    setResult(null);
+  }, [endpoints]);
+
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
   const submit = (event: FormEvent) => {

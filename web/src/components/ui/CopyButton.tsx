@@ -27,6 +27,7 @@ export function CopyButton({
   const [copied, setCopied] = useState(false);
   const timer = useRef<number | undefined>(undefined);
   const { push } = useToast();
+  const unavailable = !value.trim() || value === "—";
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
@@ -47,8 +48,11 @@ export function CopyButton({
       type="button"
       className={`copy-btn copy-btn-${variant} ${copied ? "is-copied" : ""} ${className}`}
       onClick={handleCopy}
-      title={title ?? `复制 ${value}`}
-      aria-label={title ?? `复制 ${value}`}
+      disabled={unavailable}
+      title={unavailable ? "无可复制内容" : title ?? `复制 ${value}`}
+      aria-label={
+        iconOnly ? (unavailable ? "无可复制内容" : title ?? `复制 ${value}`) : undefined
+      }
     >
       {copied ? <Check size={14} /> : <Copy size={14} />}
       {!iconOnly && <span>{children ?? (copied ? "已复制" : label)}</span>}

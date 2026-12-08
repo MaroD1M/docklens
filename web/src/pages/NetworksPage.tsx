@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
-import { Download } from "lucide-react";
-import { networks } from "../data/mock";
+import { ArrowLeft, Download } from "lucide-react";
+import { useNetworks } from "../data/DataProvider";
 import { useToast } from "../components/ui/Toast";
+import { downloadText } from "../lib/export";
 import { CopyButton } from "../components/ui/CopyButton";
 import { EmptyState } from "../components/ui/EmptyState";
 import { SectionHeader } from "../components/ui/SectionHeader";
@@ -14,9 +15,19 @@ import "../components/networks/networks.css";
 
 const STACKED_LAYOUT = "(max-width: 1099px)";
 
+function scrollBehavior(): ScrollBehavior {
+  const reduced =
+    document.documentElement.dataset.motion === "off" ||
+    (typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  return reduced ? "auto" : "smooth";
+}
+
 export function NetworksPage() {
   const { push } = useToast();
+  const networks = useNetworks();
   const detailRailRef = useRef<HTMLElement>(null);
+  const listRef = useRef<HTMLElement>(null);
   const [selectedId, setSelectedId] = useState(networks[0]?.id ?? "");
   const selected = networks.find((network) => network.id === selectedId) ?? networks[0];
   const allCidrs = uniqueSubnets(networks);
@@ -27,7 +38,9 @@ export function NetworksPage() {
     if (!rail) return;
     rail.scrollTop = 0;
     if (window.matchMedia(STACKED_LAYOUT).matches) {
-      requestAnimationFrame(() => rail.scrollIntoView({ behavior: "smooth", block: "start" }));
+      requestAnimationFrame(() =>
+        rail.scrollIntoView({ behavior: scrollBehavior(), block: "start" }),
+      );
     }
   };
 
@@ -38,15 +51,7 @@ export function NetworksPage() {
       exportedAt: new Date().toISOString(),
       networks,
     };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = filename;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    URL.revokeObjectURL(url);
+    downloadText(filename, JSON.stringify(payload, null, 2), "application/json");
     push(`已导出 ${filename}`);
   };
 
@@ -89,7 +94,7 @@ export function NetworksPage() {
       <NetworkWarning networks={networks} />
 
       <div className="net-workspace">
-        <section className="net-list-pane" aria-label="网络列表">
+        <section className="net-list-pane" aria-label="网络列表" ref={listRef}>
           <SectionHeader
             title="Docker 网络"
             action={<span className="net-section-count">{networks.length} 个网络</span>}
@@ -107,6 +112,15 @@ export function NetworksPage() {
         </section>
 
         <aside className="net-detail-rail" aria-label="网络详情" ref={detailRailRef}>
+          <button
+            type="button"
+            className="btn btn-sm net-detail-back"
+            onClick={() =>
+              listRef.current?.scrollIntoView({ behavior: scrollBehavior(), block: "start" })
+            }
+          >
+            <ArrowLeft size={14} /> 返回网络列表
+          </button>
           <NetworkDetail network={selected} />
           <SubnetOverlap networks={networks} selected={selected} />
         </aside>

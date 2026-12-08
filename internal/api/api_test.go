@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -56,6 +57,32 @@ func testServer(t *testing.T) (*httptest.Server, *state.State) {
 	httpServer := httptest.NewServer(server.Handler())
 	t.Cleanup(httpServer.Close)
 	return httpServer, appState
+}
+
+func portPolicyServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	metadata, err := store.Load(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	appState := state.New(metadata)
+	appState.Update(&model.Snapshot{
+		ScannedAt:  time.Now(),
+		Containers: []model.Container{},
+		Networks:   []model.Network{},
+		Endpoints: []model.Endpoint{
+			{ID: "ep-live", Scope: model.ScopeHost, Source: model.SourcePublished, Status: model.StatusRunning, IP: "0.0.0.0", Port: 8080, Protocol: model.ProtocolTCP, ContainerPort: 8080},
+			{ID: "ep-stale", Scope: model.ScopeHost, Source: model.SourcePublished, Status: model.StatusStale, IP: "0.0.0.0", Port: 8081, Protocol: model.ProtocolTCP, ContainerPort: 8081},
+			{ID: "ep-inferred", Scope: model.ScopeHostNet, Source: model.SourceInferred, Status: model.StatusRunning, IP: "192.168.1.20", Port: 8082, Protocol: model.ProtocolTCP, ContainerPort: 8082},
+			{ID: "ep-proxy", Scope: model.ScopeLAN, Source: model.SourceProxyLabel, Status: model.StatusRunning, IP: "192.168.1.30", Port: 8083, Protocol: model.ProtocolTCP, ContainerPort: 8083},
+			{ID: "ep-container", Scope: model.ScopeContainer, Source: model.SourceExposed, Status: model.StatusRunning, IP: "172.18.0.12", Port: 8084, Protocol: model.ProtocolTCP, ContainerPort: 8084},
+		},
+	})
+	web := fstest.MapFS{"index.html": &fstest.MapFile{Data: []byte("<html>ok</html>")}}
+	server := New(config.Config{Refresh: time.Second}, appState, nil, http.FS(web))
+	httpServer := httptest.NewServer(server.Handler())
+	t.Cleanup(httpServer.Close)
+	return httpServer
 }
 
 func getJSON(t *testing.T, url string, target any) {
@@ -113,6 +140,45 @@ func TestCheckPortAndFreePort(t *testing.T) {
 	}
 }
 
+func TestPortToolsApplyEndpointPolicy(t *testing.T) {
+	server := portPolicyServer(t)
+
+	cases := []struct {
+		port int
+		used bool
+	}{
+		{port: 8080, used: true},
+		{port: 8081, used: false},
+		{port: 8082, used: false},
+		{port: 8083, used: false},
+		{port: 8084, used: false},
+	}
+	for _, testCase := range cases {
+		var check struct {
+			Available bool             `json:"available"`
+			Matches   []model.Endpoint `json:"matches"`
+		}
+		getJSON(t, fmt.Sprintf("%s/api/v1/tools/check-port?port=%d&proto=tcp", server.URL, testCase.port), &check)
+		if testCase.used {
+			if check.Available || len(check.Matches) != 1 || check.Matches[0].ID != "ep-live" {
+				t.Fatalf("expected port %d occupied by running published endpoint: %+v", testCase.port, check)
+			}
+			continue
+		}
+		if !check.Available || len(check.Matches) != 0 {
+			t.Fatalf("expected port %d available, got %+v", testCase.port, check)
+		}
+	}
+
+	var free struct {
+		Ports []int `json:"ports"`
+	}
+	getJSON(t, server.URL+"/api/v1/tools/free-port?from=8080&to=8084&count=10&proto=tcp", &free)
+	if len(free.Ports) != 4 || free.Ports[0] != 8081 || free.Ports[3] != 8084 {
+		t.Fatalf("expected free ports to skip active endpoint, got %+v", free.Ports)
+	}
+}
+
 func TestEndpointPatchAndHiddenFilter(t *testing.T) {
 	server, _ := testServer(t)
 
@@ -158,5 +224,16 @@ func TestHealthAndStatic(t *testing.T) {
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
 		t.Fatalf("unexpected static status: %d", response.StatusCode)
+	}
+
+	for _, missing := range []string{"/assets/missing.js", "/missing.css", "/favicon.ico", "/missing.map"} {
+		response, err := http.Get(server.URL + missing)
+		if err != nil {
+			t.Fatal(err)
+		}
+		response.Body.Close()
+		if response.StatusCode != http.StatusNotFound {
+			t.Fatalf("expected 404 for missing asset %s, got %d", missing, response.StatusCode)
+		}
 	}
 }

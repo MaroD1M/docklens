@@ -2,13 +2,13 @@ import { useEffect, useMemo, useState } from "react";
 import { Badge } from "../components/ui/Badge";
 import { HoloCard } from "../components/ui/HoloCard";
 import { TopologyGraph, type TopologyLayout } from "../components/topology/TopologyGraph";
-import { endpoints, networks } from "../data/mock";
-import { useDataVersion } from "../data/DataProvider";
+import { useEndpoints, useNetworks } from "../data/DataProvider";
 
 const topologyScopes = new Set(["HOST", "LAN", "HOST_NET"]);
 
 export function TopologyPage() {
-  const dataVersion = useDataVersion();
+  const endpoints = useEndpoints();
+  const networks = useNetworks();
   const [layout, setLayout] = useState<TopologyLayout>("layered");
   const [animation, setAnimation] = useState(true);
   const [networkFilter, setNetworkFilter] = useState("all");
@@ -20,7 +20,7 @@ export function TopologyPage() {
       (network) => network.id === networkFilter || network.name === networkFilter,
     );
     if (!exists) setNetworkFilter("all");
-  }, [dataVersion, networkFilter]);
+  }, [endpoints, networks, networkFilter]);
 
   const baseEndpoints = useMemo(
     () =>
@@ -29,7 +29,7 @@ export function TopologyPage() {
         if (onlyPublished && endpoint.source !== "PUBLISHED") return false;
         return true;
       }),
-    [dataVersion, onlyPublished],
+    [endpoints, onlyPublished],
   );
 
   const visibleEndpoints = useMemo(

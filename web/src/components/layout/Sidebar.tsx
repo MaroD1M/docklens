@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { NavLink } from "react-router-dom";
 import {
   Activity,
@@ -11,8 +12,8 @@ import {
   X,
 } from "lucide-react";
 import type { PageKey } from "../../types";
-import { endpoints, networks } from "../../data/mock";
-import { useHostInfo } from "../../data/DataProvider";
+import { useData, useEndpoints, useHostInfo, useNetworks } from "../../data/DataProvider";
+import { dataStatusLabels } from "../../lib/format";
 
 const navItems: { key: PageKey; to: string; label: string; icon: typeof LayoutDashboard }[] = [
   { key: "overview", to: "/", label: "总览", icon: LayoutDashboard },
@@ -31,14 +32,67 @@ interface SidebarProps {
 
 export function Sidebar({ open, onClose }: SidebarProps) {
   const host = useHostInfo();
+  const { status } = useData();
+  const endpoints = useEndpoints();
+  const networks = useNetworks();
+  const closeRef = useRef<HTMLButtonElement | null>(null);
+  const sidebarRef = useRef<HTMLElement | null>(null);
+  const connected = status === "live" || status === "degraded" || status === "stale";
   const hints: Partial<Record<PageKey, string>> = {
     endpoints: String(endpoints.length),
     networks: String(networks.length),
   };
 
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.activeElement as HTMLElement | null;
+    closeRef.current?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const root = sidebarRef.current;
+      if (!root) return;
+      const focusable = Array.from(
+        root.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea, [tabindex]"),
+      ).filter(
+        (element) =>
+          !element.hasAttribute("disabled") &&
+          element.tabIndex >= 0 &&
+          element.getClientRects().length > 0,
+      );
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (!root.contains(document.activeElement)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown);
+      previous?.focus();
+    };
+  }, [open, onClose]);
+
   return (
     <>
-      <aside className={`sidebar ${open ? "is-open" : ""}`}>
+      <aside
+        ref={sidebarRef}
+        id="app-sidebar"
+        className={`sidebar ${open ? "is-open" : ""}`}
+        aria-label="主导航"
+      >
         <div className="brand">
           <div className="brand-mark">
             <Boxes size={20} />
@@ -48,7 +102,13 @@ export function Sidebar({ open, onClose }: SidebarProps) {
             <strong>DOCKLENS</strong>
             <span>Docker 网络与端口</span>
           </div>
-          <button type="button" className="icon-btn sidebar-close" aria-label="关闭导航" onClick={onClose}>
+          <button
+            ref={closeRef}
+            type="button"
+            className="icon-btn sidebar-close"
+            aria-label="关闭导航"
+            onClick={onClose}
+          >
             <X size={16} />
           </button>
         </div>
@@ -58,14 +118,16 @@ export function Sidebar({ open, onClose }: SidebarProps) {
           <div>
             <strong>{host.name}</strong>
             <span>
-              {host.source === "live"
-                ? host.dockerVersion
-                  ? `Docker ${host.dockerVersion}`
-                  : host.ip || "只读模式"
-                : "演示数据"}
+              {status === "degraded"
+                ? "Docker 不可用"
+                : connected
+                  ? host.dockerVersion
+                    ? `Docker ${host.dockerVersion}`
+                    : host.ip || "只读模式"
+                  : "演示数据"}
             </span>
           </div>
-          <span className={`host-tag ${host.source === "mock" ? "is-mock" : ""}`}>{host.source === "live" ? "在线" : "演示"}</span>
+          <span className={`host-tag ${connected ? "" : "is-mock"}`}>{dataStatusLabels[status]}</span>
         </div>
 
         <nav className="nav">

@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/MaroD1M/docklens/internal/version"
 )
 
 type Client struct {
@@ -163,6 +165,6 @@ func (c *Client) request(ctx context.Context, method, path string, query url.Val
 		return nil, err
 	}
 	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", "docklens/0.1")
+	req.Header.Set("User-Agent", "docklens/"+version.Version)
 	return req, nil
 }

@@ -102,7 +102,9 @@ export function usedPortsFor(
 ): Set<number> {
   const used = new Set<number>();
   for (const endpoint of endpoints) {
-    if (isActiveHostPortEndpoint(endpoint) && endpoint.protocol === protocol) used.add(endpoint.port);
+    if (!isActiveHostPortEndpoint(endpoint)) continue;
+    if (endpoint.source === "INFERRED" || endpoint.source === "PROXY_LABEL") continue;
+    if (endpoint.protocol === protocol) used.add(endpoint.port);
   }
   const cells = protocol === "tcp" ? portCells : udpPorts;
   for (const cell of cells) {

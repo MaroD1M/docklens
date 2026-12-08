@@ -85,11 +85,9 @@ func (s *State) Update(snapshot *model.Snapshot) {
 	}
 
 	previous := make(map[string]model.Endpoint)
-	previousByKey := make(map[string]model.Endpoint)
 	if s.snapshot != nil {
 		for _, endpoint := range s.snapshot.Endpoints {
-			previous[endpoint.ID] = endpoint
-			previousByKey[ipKey(endpoint)] = endpoint
+			previous[endpointKey(endpoint)] = endpoint
 		}
 	}
 	firstScan := !s.firstScanDone
@@ -98,23 +96,29 @@ func (s *State) Update(snapshot *model.Snapshot) {
 
 	for index := range snapshot.Endpoints {
 		endpoint := &snapshot.Endpoints[index]
-		meta := s.store.Metadata(endpoint.ID)
+		key := endpointKey(*endpoint)
+		meta, ok := s.store.MetadataOK(key)
+		if !ok {
+			meta = s.store.Metadata(endpoint.ID)
+		}
 		endpoint.Hidden = meta.Hidden || endpoint.Hidden
 		endpoint.Favorite = meta.Favorite || endpoint.Favorite
-		if len(meta.Tags) > 0 {
+		switch {
+		case meta.TagsSet:
+			endpoint.Tags = mergeTags(nil, meta.Tags)
+		case len(meta.Tags) > 0:
 			endpoint.Tags = mergeTags(endpoint.Tags, meta.Tags)
 		}
-		key := ipKey(*endpoint)
 		seenKeys[key] = true
 
-		if _, ok := s.firstSeen[endpoint.ID]; !ok {
-			s.firstSeen[endpoint.ID] = now
+		if _, ok := s.firstSeen[key]; !ok {
+			s.firstSeen[key] = now
 			if !firstScan {
 				s.newToday++
 			}
 		}
 
-		if previousEndpoint, ok := previousByKey[key]; ok {
+		if previousEndpoint, ok := previous[key]; ok {
 			if !sameIP(previousEndpoint.IP, endpoint.IP) && !isWildcard(previousEndpoint.IP) && !isWildcard(endpoint.IP) {
 				s.ipChanges++
 				newEvents = append(newEvents, model.Event{
@@ -126,7 +130,7 @@ func (s *State) Update(snapshot *model.Snapshot) {
 					Detail: previousEndpoint.IP + " → " + endpoint.IP + " · " + endpoint.Network,
 				})
 			}
-		} else if _, existed := previous[endpoint.ID]; !existed && !firstScan {
+		} else if !firstScan {
 			newEvents = append(newEvents, model.Event{
 				ID:     fmt.Sprintf("ev-add-%d-%d", now.UnixNano(), len(newEvents)),
 				At:     now.Format("15:04"),
@@ -138,8 +142,8 @@ func (s *State) Update(snapshot *model.Snapshot) {
 		}
 	}
 
-	for _, endpoint := range previous {
-		if seenKeys[ipKey(endpoint)] {
+	for key, endpoint := range previous {
+		if seenKeys[key] {
 			continue
 		}
 		if firstScan {
@@ -227,12 +231,12 @@ func (s *State) SnapshotCopy() model.Snapshot {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	snapshot := *s.snapshot
-	snapshot.Containers = append([]model.Container(nil), s.snapshot.Containers...)
-	snapshot.Networks = append([]model.Network(nil), s.snapshot.Networks...)
-	snapshot.Endpoints = append([]model.Endpoint(nil), s.snapshot.Endpoints...)
-	snapshot.IPPools = append([]model.IPPool(nil), s.snapshot.IPPools...)
-	snapshot.Warnings = append([]model.Warning(nil), s.snapshot.Warnings...)
-	snapshot.Recent = append([]model.Event(nil), s.snapshot.Recent...)
+	snapshot.Containers = append([]model.Container{}, s.snapshot.Containers...)
+	snapshot.Networks = append([]model.Network{}, s.snapshot.Networks...)
+	snapshot.Endpoints = append([]model.Endpoint{}, s.snapshot.Endpoints...)
+	snapshot.IPPools = append([]model.IPPool{}, s.snapshot.IPPools...)
+	snapshot.Warnings = append([]model.Warning{}, s.snapshot.Warnings...)
+	snapshot.Recent = append([]model.Event{}, s.snapshot.Recent...)
 	return snapshot
 }
 
@@ -263,18 +267,32 @@ func (s *State) UpdateMeta(id string, patch MetaPatch) (model.Endpoint, bool) {
 			endpoint.Favorite = *patch.Favorite
 		}
 		if patch.Tags != nil {
-			endpoint.Tags = mergeTags(endpoint.Tags, *patch.Tags)
+			endpoint.Tags = mergeTags(nil, *patch.Tags)
 		}
 		updated = *endpoint
 		found = true
 		break
 	}
 	if found {
-		_ = s.store.SetMetadata(id, store.Metadata{
+		key := endpointKey(updated)
+		existing, ok := s.store.MetadataOK(key)
+		if !ok {
+			existing = s.store.Metadata(updated.ID)
+		}
+		meta := store.Metadata{
 			Hidden:   updated.Hidden,
 			Favorite: updated.Favorite,
-			Tags:     updated.Tags,
-		})
+			Tags:     existing.Tags,
+			TagsSet:  existing.TagsSet,
+		}
+		if patch.Tags != nil {
+			meta.Tags = append([]string{}, updated.Tags...)
+			meta.TagsSet = true
+		}
+		_ = s.store.SetMetadata(key, meta)
+		if key != updated.ID {
+			_ = s.store.SetMetadata(updated.ID, meta)
+		}
 	}
 	s.mu.Unlock()
 	if found {
@@ -343,8 +361,20 @@ func (s *State) appendEvents(events []model.Event) {
 	}
 }
 
-func ipKey(endpoint model.Endpoint) string {
-	return endpoint.Container + "|" + fmt.Sprint(endpoint.ContainerPort) + "|" + string(endpoint.Protocol) + "|" + string(endpoint.Scope)
+func endpointKey(endpoint model.Endpoint) string {
+	network := endpoint.NetworkID
+	if network == "" {
+		network = endpoint.Network
+	}
+	return fmt.Sprintf(
+		"%s|%s|%d|%s|%d|%s",
+		endpoint.Scope,
+		endpoint.Container,
+		endpoint.ContainerPort,
+		endpoint.Protocol,
+		endpoint.Port,
+		network,
+	)
 }
 
 func sameIP(a, b string) bool {

@@ -14,6 +14,7 @@ import { CopyButton } from "../components/ui/CopyButton";
 import { HoloCard } from "../components/ui/HoloCard";
 import { SectionHeader } from "../components/ui/SectionHeader";
 import { useToast } from "../components/ui/Toast";
+import { downloadText } from "../lib/export";
 import { applyTheme } from "../lib/theme";
 import packageJson from "../../package.json";
 import "../components/settings/settings.css";
@@ -43,16 +44,19 @@ const defaultSettings: Settings = {
   density: "comfortable",
 };
 
+function normalizeSettings(data: Record<string, unknown>): Settings {
+  return {
+    theme: data.theme === "light" ? "light" : "dark",
+    animations: data.animations !== false,
+    density: data.density === "compact" ? "compact" : "comfortable",
+  };
+}
+
 function loadSettings(): Settings {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaultSettings;
-    const data = JSON.parse(raw) as Record<string, unknown>;
-    return {
-      theme: data.theme === "light" ? "light" : "dark",
-      animations: data.animations !== false,
-      density: data.density === "compact" ? "compact" : "comfortable",
-    };
+    return normalizeSettings(JSON.parse(raw) as Record<string, unknown>);
   } catch {
     return defaultSettings;
   }
@@ -134,6 +138,7 @@ function AboutItem({ label, value }: AboutItemProps) {
 
 export function SettingsPage() {
   const [settings, setSettings] = useState<Settings>(loadSettings);
+  const [saved, setSaved] = useState<Settings>(loadSettings);
   const [runtime, setRuntime] = useState<RuntimeInfo>({
     version: packageJson.version,
     docker: "—",
@@ -173,11 +178,43 @@ export function SettingsPage() {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const response = await fetch("/api/v1/settings", { headers: { Accept: "application/json" } });
+        if (!response.ok) return;
+        const data = (await response.json()) as Record<string, unknown> | null;
+        if (cancelled || !data || typeof data !== "object" || Array.isArray(data)) return;
+        const base = loadSettings();
+        const hasTheme = "theme" in data;
+        const hasAnimations = "animations" in data;
+        const hasDensity = "density" in data;
+        if (!hasTheme && !hasAnimations && !hasDensity) return;
+        const next: Settings = {
+          theme: hasTheme ? (data.theme === "light" ? "light" : "dark") : base.theme,
+          animations: hasAnimations ? data.animations !== false : base.animations,
+          density: hasDensity ? (data.density === "compact" ? "compact" : "comfortable") : base.density,
+        };
+        setSettings(next);
+        setSaved(next);
+      } catch {
+        return;
+      }
+    };
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
     const root = document.documentElement;
     applyTheme(settings.theme);
     root.dataset.motion = settings.animations ? "on" : "off";
     root.dataset.density = settings.density;
   }, [settings.theme, settings.animations, settings.density]);
+
+  const dirty = JSON.stringify(settings) !== JSON.stringify(saved);
 
   function update<K extends keyof Settings>(key: K, value: Settings[K]) {
     setSettings((current) => ({ ...current, [key]: value }));
@@ -190,6 +227,7 @@ export function SettingsPage() {
       push("无法写入本地存储，请检查浏览器权限", "warning");
       return;
     }
+    setSaved(settings);
     try {
       const response = await fetch("/api/v1/settings", {
         method: "PUT",
@@ -209,15 +247,7 @@ export function SettingsPage() {
       version: packageJson.version,
       settings,
     };
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "docklens-settings.json";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 0);
+    downloadText("docklens-settings.json", JSON.stringify(payload, null, 2), "application/json");
     push("设置已导出");
   };
 
@@ -229,6 +259,7 @@ export function SettingsPage() {
           <p className="page-subtitle">本地偏好与运行状态</p>
         </div>
         <div className="page-actions">
+          {dirty && <span className="settings-dirty">有未保存的更改</span>}
           <button type="button" className="btn btn-primary" onClick={handleSave}>
             <Save size={14} />
             保存设置

@@ -166,7 +166,7 @@ func (s *Server) handleCheckPort(w http.ResponseWriter, r *http.Request) {
 	matches := make([]model.Endpoint, 0)
 	used := make(map[int]bool)
 	for _, endpoint := range snapshot.Endpoints {
-		if string(endpoint.Protocol) != protocol || !isHostPortScope(endpoint.Scope) {
+		if string(endpoint.Protocol) != protocol || !isActiveHostPort(endpoint) {
 			continue
 		}
 		used[endpoint.Port] = true
@@ -212,7 +212,7 @@ func (s *Server) handleFreePort(w http.ResponseWriter, r *http.Request) {
 	snapshot := s.state.SnapshotCopy()
 	used := make(map[int]bool)
 	for _, endpoint := range snapshot.Endpoints {
-		if !isHostPortScope(endpoint.Scope) {
+		if !isActiveHostPort(endpoint) {
 			continue
 		}
 		if protocol == "all" || string(endpoint.Protocol) == protocol {
@@ -324,6 +324,16 @@ func endpointMatchesIP(endpoint model.Endpoint, ip string) bool {
 		}
 	}
 	return false
+}
+
+func isActiveHostPort(endpoint model.Endpoint) bool {
+	if endpoint.Status != model.StatusRunning {
+		return false
+	}
+	if endpoint.Source == model.SourceInferred || endpoint.Source == model.SourceProxyLabel {
+		return false
+	}
+	return isHostPortScope(endpoint.Scope)
 }
 
 func isHostPortScope(scope model.Scope) bool {

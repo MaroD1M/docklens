@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowLeftRight,
@@ -27,16 +27,14 @@ import { HoloCard } from "../components/ui/HoloCard";
 import { SectionHeader } from "../components/ui/SectionHeader";
 import { StatusDot } from "../components/ui/StatusDot";
 import { useToast } from "../components/ui/Toast";
-import { endpoints, networks, overviewStats, quickAccess, recentEvents } from "../data/mock";
-import { useDataVersion, useHostInfo } from "../data/DataProvider";
+import { useData, useEndpoints, useHostInfo, useNetworks, useOverview } from "../data/DataProvider";
 import { findPortConflicts } from "../lib/conflicts";
-import { requestRefresh } from "../lib/api";
+import { dataStatusLabels, endpointStatusLabel } from "../lib/format";
 import {
   endpointAddress,
   endpointUrl,
   primaryIp,
   sourceLabels,
-  statusLabels,
 } from "../lib/format";
 import type { RecentEvent } from "../types";
 import "../components/overview/overview.css";
@@ -83,23 +81,24 @@ function initials(name: string): string {
 }
 
 export function OverviewPage() {
-  const dataVersion = useDataVersion();
   const host = useHostInfo();
+  const overview = useOverview();
+  const endpoints = useEndpoints();
+  const networks = useNetworks();
+  const { refresh, status } = useData();
   const { push } = useToast();
   const [refreshing, setRefreshing] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
-  const timer = useRef<number | undefined>(undefined);
 
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-
-  const portConflicts = useMemo(() => findPortConflicts(endpoints), [dataVersion]);
+  const stats = overview.counts;
+  const recentEvents = overview.recent;
+  const quickAccess = overview.favorites.filter((endpoint) => !endpoint.hidden);
+  const portConflicts = useMemo(() => findPortConflicts(endpoints), [endpoints]);
   const portConflict = portConflicts[0] ?? null;
 
   const tcpCount = endpoints.filter((endpoint) => endpoint.protocol === "tcp").length;
   const udpCount = endpoints.filter((endpoint) => endpoint.protocol === "udp").length;
-  const ipChange = recentEvents.find(
-    (event) => event.type === "changed" && event.title.toLowerCase().includes("immich"),
-  );
+  const ipChange = recentEvents.find((event) => event.type === "changed");
   const staleEndpoint = endpoints.find((endpoint) => endpoint.status === "stale");
   const overlapNetwork = networks.find((network) => Boolean(network.warning));
   const latestAdded = recentEvents.find((event) => event.type === "added");
@@ -144,13 +143,27 @@ export function OverviewPage() {
 
   if (ipChange) {
     attentionItems.push({
-      id: "immich-ip-change",
+      id: "ip-change",
       severity: "warning",
-      title: "immich-server IP 已变化",
+      title: ipChange.title,
       detail: ipChange.detail,
-      actionLabel: "查看网络",
-      to: "/networks",
+      actionLabel: "查看端点",
+      to: "/endpoints",
       icon: RefreshCw,
+    });
+  }
+
+  const knownWarningTypes = new Set(["SUBNET_OVERLAP", "PORT_CONFLICT"]);
+  for (const warning of overview.warnings) {
+    if (knownWarningTypes.has(warning.type)) continue;
+    attentionItems.push({
+      id: `warning-${warning.type}`,
+      severity: warning.severity === "danger" ? "danger" : "warning",
+      title: warning.title ?? "运行异常",
+      detail: warning.message || warning.detail || "",
+      actionLabel: "查看设置",
+      to: "/settings",
+      icon: TriangleAlert,
     });
   }
 
@@ -158,15 +171,15 @@ export function OverviewPage() {
     {
       key: "containers",
       label: "容器",
-      value: overviewStats.containers,
+      value: stats.containers,
       icon: Boxes,
-      foot: `${overviewStats.containers} 个运行中`,
+      foot: `${stats.containers} 个已登记`,
       to: "/endpoints",
     },
     {
       key: "endpoints",
       label: "端点",
-      value: overviewStats.endpoints,
+      value: stats.endpoints,
       icon: Cable,
       foot: `${tcpCount} TCP · ${udpCount} UDP`,
       to: "/endpoints",
@@ -174,7 +187,7 @@ export function OverviewPage() {
     {
       key: "networks",
       label: "网络",
-      value: overviewStats.networks,
+      value: stats.networks,
       icon: Network,
       foot: `${networks.length} 个网络在册`,
       to: "/networks",
@@ -193,7 +206,7 @@ export function OverviewPage() {
     {
       key: "newToday",
       label: "今日新增",
-      value: overviewStats.newToday,
+      value: stats.newToday,
       icon: PlusCircle,
       foot: latestAdded ? `最近发现 ${latestAdded.at}` : "今日新发现",
       to: "/endpoints",
@@ -202,9 +215,9 @@ export function OverviewPage() {
     {
       key: "ipChanges",
       label: "IP 变化",
-      value: overviewStats.ipChanges,
+      value: stats.ipChanges,
       icon: ArrowLeftRight,
-      foot: ipChange ? "immich-server" : "24 小时内",
+      foot: ipChange ? ipChange.title : "24 小时内",
       to: "/networks",
       tone: "warn",
       glow: "amber",
@@ -212,14 +225,12 @@ export function OverviewPage() {
     },
   ];
 
-  const handleRefresh = () => {
+  const handleRefresh = async () => {
     if (refreshing) return;
     setRefreshing(true);
-    void requestRefresh();
-    timer.current = window.setTimeout(() => {
-      setRefreshing(false);
-      setRefreshKey((current) => current + 1);
-    }, 1100);
+    setRefreshKey((current) => current + 1);
+    await refresh();
+    setRefreshing(false);
   };
 
   const exportSnapshot = () => {
@@ -227,7 +238,7 @@ export function OverviewPage() {
       generatedAt: new Date().toISOString(),
       host: host.name,
       dockerVersion: host.dockerVersion,
-      stats: overviewStats,
+      stats,
       quickAccess: quickAccess.map((endpoint) => ({
         service: endpoint.service,
         address: endpointAddress(endpoint),
@@ -277,12 +288,7 @@ export function OverviewPage() {
         {metrics.map((metric) => {
           const Icon = metric.icon;
           return (
-            <Link
-              key={metric.key}
-              to={metric.to}
-              className="ov-metric-link"
-              aria-label={`${metric.label} ${metric.value}，查看详情`}
-            >
+            <Link key={metric.key} to={metric.to} className="ov-metric-link">
               <HoloCard
                 className={`metric-card ov-metric ${metric.cardClass ?? ""}`}
                 glow={metric.glow ?? "none"}
@@ -336,7 +342,7 @@ export function OverviewPage() {
                     </div>
                     <span className="ov-quick-status">
                       <StatusDot status={endpoint.status} />
-                      {statusLabels[endpoint.status]}
+                      {endpointStatusLabel(endpoint)}
                     </span>
                   </div>
 
@@ -368,16 +374,22 @@ export function OverviewPage() {
                       variant="ghost"
                       toast={`已复制 ${endpointAddress(endpoint)}`}
                     />
-                    <a
-                      className="btn btn-sm btn-primary ov-quick-open"
-                      href={endpointUrl(endpoint)}
-                      target="_blank"
-                      rel="noreferrer"
-                      aria-label={`打开 ${endpoint.service}`}
-                    >
-                      <ExternalLink size={13} aria-hidden="true" />
-                      打开
-                    </a>
+                    {endpointUrl(endpoint) ? (
+                      <a
+                        className="btn btn-sm btn-primary ov-quick-open"
+                        href={endpointUrl(endpoint)}
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label={`打开 ${endpoint.service}`}
+                      >
+                        <ExternalLink size={13} aria-hidden="true" />
+                        打开
+                      </a>
+                    ) : (
+                      <span className="btn btn-sm ov-quick-open is-disabled" aria-disabled="true">
+                        无地址
+                      </span>
+                    )}
                   </div>
                 </HoloCard>
               ))}
@@ -405,6 +417,9 @@ export function OverviewPage() {
           />
           <HoloCard className="ov-attention-card">
             <div className="ov-attention-list">
+              {attentionItems.length === 0 && (
+                <p className="ov-attention-empty">当前没有需要处理的问题。</p>
+              )}
               {attentionItems.map((item) => {
                 const Icon = item.icon;
                 return (
@@ -441,9 +456,13 @@ export function OverviewPage() {
         <SectionHeader
           title="最近变化"
           action={
-            <span className="scan-hint" title="事件流已连接">
-              <span className="status-dot status-running status-pulse" />
-              已连接
+            <span className="scan-hint" title={`数据状态：${dataStatusLabels[status]}`}>
+              <span
+                className={`status-dot ${
+                  status === "live" ? "status-running status-pulse" : "status-stale"
+                }`}
+              />
+              {dataStatusLabels[status]}
             </span>
           }
         />

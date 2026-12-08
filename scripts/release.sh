@@ -39,15 +39,28 @@ if ! grep -Fq "## ${VERSION}" CHANGELOG.md; then
   exit 1
 fi
 
-DIRTY="$(git status --porcelain | grep -vE ' (VERSION|\.env\.example|web/package\.json|web/package-lock\.json|CHANGELOG\.md)$' || true)"
+DIRTY="$(git status --porcelain | grep -vE ' (VERSION|\.env\.example|web/package\.json|web/package-lock\.json|CHANGELOG\.md|README\.md|docker-compose\.synology\.yml|docs/API\.md|SECURITY\.md|\.github/ISSUE_TEMPLATE/bug_report\.yml)$' || true)"
 if [ -n "$DIRTY" ]; then
   echo "工作区存在未提交变更，请先提交后再发布："
   echo "$DIRTY"
   exit 1
 fi
 
+printf '%s\n' "$VERSION" > VERSION
+
 sed -i.bak "s/^DOCKLENS_VERSION=.*/DOCKLENS_VERSION=${VERSION}/" .env.example
 rm -f .env.example.bak
+
+sed -i.bak "s#\\(image: ghcr.io/marod1m/docklens:v\\)[0-9][0-9]*\\.[0-9][0-9]*\\.[0-9][0-9]*#\\1${VERSION}#" README.md
+rm -f README.md.bak
+sed -i.bak 's/| `DOCKLENS_VERSION` | `[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*` |/| `DOCKLENS_VERSION` | `'"${VERSION}"'` |/' README.md
+rm -f README.md.bak
+
+sed -i.bak "s#ghcr.io/marod1m/docklens:v[0-9][0-9]*\\.[0-9][0-9]*\\.[0-9][0-9]*#ghcr.io/marod1m/docklens:v${VERSION}#" docker-compose.synology.yml
+rm -f docker-compose.synology.yml.bak
+
+sed -i.bak "s/\"version\": \"[0-9][0-9]*\\.[0-9][0-9]*\\.[0-9][0-9]*\"/\"version\": \"${VERSION}\"/" docs/API.md
+rm -f docs/API.md.bak
 
 VERSION="$VERSION" node -e '
 const fs = require("fs");
@@ -62,9 +75,63 @@ for (const file of ["web/package.json", "web/package-lock.json"]) {
 }
 '
 
-git add VERSION .env.example web/package.json web/package-lock.json CHANGELOG.md
-if ! git diff --cached --quiet -- VERSION .env.example web/package.json web/package-lock.json CHANGELOG.md; then
-  git commit -m "release: v${VERSION}" -- VERSION .env.example web/package.json web/package-lock.json CHANGELOG.md
+FAILED=0
+
+check_exact() {
+  file="$1"
+  needle="$2"
+  if ! grep -Fxq -- "$needle" "$file"; then
+    echo "版本一致性检查失败：$file 应为 $needle"
+    FAILED=1
+  fi
+}
+
+check_contains() {
+  file="$1"
+  needle="$2"
+  if ! grep -Fq -- "$needle" "$file"; then
+    echo "版本一致性检查失败：$file 未包含 $needle"
+    FAILED=1
+  fi
+}
+
+check_exact VERSION "$VERSION"
+check_exact .env.example "DOCKLENS_VERSION=${VERSION}"
+check_contains README.md "image: ghcr.io/marod1m/docklens:v${VERSION}"
+check_contains README.md '| `DOCKLENS_VERSION` | `'"${VERSION}"'` |'
+check_contains docker-compose.synology.yml "image: ghcr.io/marod1m/docklens:v${VERSION}"
+check_contains docs/API.md "\"version\": \"${VERSION}\""
+check_contains SECURITY.md "固定为 \`v${VERSION}\`"
+check_contains .github/ISSUE_TEMPLATE/bug_report.yml "placeholder: v${VERSION} "
+
+if ! VERSION="$VERSION" node -e '
+const fs = require("fs");
+const version = process.env.VERSION;
+let failed = false;
+for (const file of ["web/package.json", "web/package-lock.json"]) {
+  const data = JSON.parse(fs.readFileSync(file, "utf8"));
+  if (data.version !== version) {
+    console.error(`版本一致性检查失败：${file} version=${data.version}，应为 ${version}`);
+    failed = true;
+  }
+  if (file.endsWith("package-lock.json") && data.packages && data.packages[""] && data.packages[""].version !== version) {
+    console.error(`版本一致性检查失败：${file} packages[""] 版本为 ${data.packages[""].version}，应为 ${version}`);
+    failed = true;
+  }
+}
+process.exit(failed ? 1 : 0);
+'; then
+  FAILED=1
+fi
+
+if [ "$FAILED" -ne 0 ]; then
+  echo "版本一致性检查未通过，未创建标签。"
+  exit 1
+fi
+
+git add VERSION .env.example web/package.json web/package-lock.json CHANGELOG.md README.md docker-compose.synology.yml docs/API.md SECURITY.md .github/ISSUE_TEMPLATE/bug_report.yml
+if ! git diff --cached --quiet -- VERSION .env.example web/package.json web/package-lock.json CHANGELOG.md README.md docker-compose.synology.yml docs/API.md SECURITY.md .github/ISSUE_TEMPLATE/bug_report.yml; then
+  git commit -m "release: v${VERSION}" -- VERSION .env.example web/package.json web/package-lock.json CHANGELOG.md README.md docker-compose.synology.yml docs/API.md SECURITY.md .github/ISSUE_TEMPLATE/bug_report.yml
 fi
 
 git tag -a "v${VERSION}" -m "DockLens v${VERSION}"

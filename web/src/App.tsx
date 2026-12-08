@@ -7,11 +7,8 @@ import { NetworksPage } from "./pages/NetworksPage";
 import { TopologyPage } from "./pages/TopologyPage";
 import { ToolsPage } from "./pages/ToolsPage";
 import { SettingsPage } from "./pages/SettingsPage";
-import { useDataVersion } from "./data/DataProvider";
 
 export default function App() {
-  useDataVersion();
-
   return (
     <BrowserRouter>
       <Routes>

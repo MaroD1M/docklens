@@ -105,6 +105,10 @@ func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if isMissingAsset(filePath) {
+		writeError(w, http.StatusNotFound, "NOT_FOUND", "资源不存在", r.URL.Path)
+		return
+	}
 	index, err := s.webFS.Open("index.html")
 	if err != nil {
 		http.Error(w, "frontend not built", http.StatusServiceUnavailable)
@@ -118,6 +122,13 @@ func (s *Server) handleStatic(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	http.ServeContent(w, r, "index.html", info.ModTime(), index)
+}
+
+func isMissingAsset(filePath string) bool {
+	if strings.HasPrefix(filePath, "assets/") {
+		return true
+	}
+	return path.Ext(filePath) != ""
 }
 
 func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { Endpoint, PortCell } from "../../types";
 import { Badge } from "../ui/Badge";
@@ -33,6 +33,9 @@ const stateTone: Record<PortState, "cyan" | "red" | "muted" | "amber" | "green" 
 
 const legendStates: PortState[] = ["used", "conflict", "hidden", "inferred", "reserved", "free"];
 
+const COLUMNS = 16;
+const PAGE_ROWS = 4;
+
 export function PortMatrix({
   endpoints,
   portCells,
@@ -44,8 +47,10 @@ export function PortMatrix({
   onManualSelect,
 }: PortMatrixProps) {
   const navigate = useNavigate();
+  const gridRef = useRef<HTMLDivElement | null>(null);
   const [hovered, setHovered] = useState<PortSlot | null>(null);
   const [selected, setSelected] = useState<PortSlot | null>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
 
   const slots = useMemo(
     () => buildPortSlots(protocol, start, end, endpoints, portCells, udpPorts),
@@ -55,11 +60,75 @@ export function PortMatrix({
 
   useEffect(() => {
     setHovered(null);
-    const focused = focusPort != null ? slots.find((slot) => slot.port === focusPort) : null;
-    setSelected(focused ?? slots.find((slot) => slot.state !== "free") ?? null);
+    setSelected((current) => {
+      if (focusPort != null) {
+        const focused = slots.find((slot) => slot.port === focusPort);
+        if (focused) return focused;
+      }
+      if (current) {
+        const same = slots.find((slot) => slot.port === current.port);
+        if (same) return same;
+      }
+      return slots.find((slot) => slot.state !== "free") ?? null;
+    });
   }, [slots, focusPort]);
 
+  useEffect(() => {
+    if (slots.length === 0) {
+      setActiveIndex(0);
+      return;
+    }
+    const port = focusPort ?? selected?.port;
+    const index = port != null ? slots.findIndex((slot) => slot.port === port) : -1;
+    setActiveIndex(index >= 0 ? index : 0);
+  }, [slots, focusPort, selected?.port]);
+
   const active = hovered ?? selected;
+
+  const focusCell = (index: number) => {
+    if (slots.length === 0) return;
+    const next = Math.max(0, Math.min(index, slots.length - 1));
+    setActiveIndex(next);
+    const buttons = gridRef.current?.querySelectorAll<HTMLButtonElement>("[data-port-index]");
+    buttons?.[next]?.focus();
+  };
+
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const lastIndex = slots.length - 1;
+    const rowStart = Math.floor(index / COLUMNS) * COLUMNS;
+    const rowEnd = Math.min(rowStart + COLUMNS - 1, lastIndex);
+    let next: number;
+    switch (event.key) {
+      case "ArrowLeft":
+        next = Math.max(rowStart, index - 1);
+        break;
+      case "ArrowRight":
+        next = Math.min(rowEnd, index + 1);
+        break;
+      case "ArrowUp":
+        next = index - COLUMNS;
+        break;
+      case "ArrowDown":
+        next = index + COLUMNS;
+        break;
+      case "Home":
+        next = rowStart;
+        break;
+      case "End":
+        next = rowEnd;
+        break;
+      case "PageUp":
+        next = index - COLUMNS * PAGE_ROWS;
+        break;
+      case "PageDown":
+        next = index + COLUMNS * PAGE_ROWS;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    focusCell(next);
+  };
 
   const handleClick = (slot: PortSlot) => {
     setSelected(slot);
@@ -89,8 +158,13 @@ export function PortMatrix({
         </div>
       </div>
 
-      <div className="ports-matrix" role="group" aria-label={`${start} 到 ${end} 的 ${protocol.toUpperCase()} 端口矩阵`}>
-        {slots.map((slot) => {
+      <div
+        ref={gridRef}
+        className="ports-matrix"
+        role="group"
+        aria-label={`${start} 到 ${end} 的 ${protocol.toUpperCase()} 端口矩阵。使用方向键移动，Home/End 移到行首行尾，PageUp/PageDown 翻页，回车或空格选择。`}
+      >
+        {slots.map((slot, index) => {
           const serviceText = slot.services.length ? slot.services.join(" / ") : "空闲";
           const label = `${slot.port}/${slot.protocol} · ${portStateLabels[slot.state]} · ${serviceText}`;
           return (
@@ -101,10 +175,16 @@ export function PortMatrix({
               title={label}
               aria-label={label}
               aria-pressed={selected?.port === slot.port}
+              data-port-index={index}
+              tabIndex={index === activeIndex ? 0 : -1}
               onMouseEnter={() => setHovered(slot)}
               onMouseLeave={() => setHovered(null)}
-              onFocus={() => setHovered(slot)}
+              onFocus={() => {
+                setHovered(slot);
+                setActiveIndex(index);
+              }}
               onBlur={() => setHovered(null)}
+              onKeyDown={(event) => handleKeyDown(event, index)}
               onClick={() => handleClick(slot)}
             >
               <span>{slot.port}</span>

@@ -1,7 +1,6 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { endpoints, portCells, udpPorts } from "../data/mock";
-import { useDataVersion } from "../data/DataProvider";
+import { useData } from "../data/DataProvider";
 import { findPortConflicts } from "../lib/conflicts";
 import { CopyButton } from "../components/ui/CopyButton";
 import { HoloCard } from "../components/ui/HoloCard";
@@ -25,13 +24,14 @@ import "../components/ports/ports.css";
 
 export function PortsPage() {
   const navigate = useNavigate();
-  const dataVersion = useDataVersion();
+  const { snapshot, portCells, udpPorts } = useData();
+  const endpoints = snapshot.endpoints;
   const [windowStart, setWindowStart] = useState(MIN_PORT);
   const [startInput, setStartInput] = useState(String(MIN_PORT));
   const [protocol, setProtocol] = useState<PortProtocol>("tcp");
   const [focusPort, setFocusPort] = useState<number | null>(null);
   const range = useMemo(() => createWindow(windowStart), [windowStart]);
-  const conflicts = useMemo(() => findPortConflicts(endpoints), [dataVersion, endpoints]);
+  const conflicts = useMemo(() => findPortConflicts(endpoints), [endpoints]);
 
   const applyStart = (value: number) => {
     const next = createWindow(value);
@@ -152,7 +152,7 @@ export function PortsPage() {
                   className="btn btn-sm"
                   onClick={() => moveWindow(-1)}
                   disabled={!canPrev}
-                  aria-label="上一个 256 端口窗口"
+                  aria-label="上一窗：上一个 256 端口窗口"
                 >
                   上一窗
                 </button>
@@ -180,7 +180,7 @@ export function PortsPage() {
                   className="btn btn-sm"
                   onClick={() => moveWindow(1)}
                   disabled={!canNext}
-                  aria-label="下一个 256 端口窗口"
+                  aria-label="下一窗：下一个 256 端口窗口"
                 >
                   下一窗
                 </button>
