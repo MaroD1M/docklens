@@ -1,6 +1,6 @@
 services:
   docklens:
-    image: ghcr.io/marod1m/docklens:v0.0.4
+    image: ghcr.io/marod1m/docklens:v0.0.5
     container_name: docklens
     restart: unless-stopped
     network_mode: host

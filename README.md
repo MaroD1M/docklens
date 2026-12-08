@@ -36,7 +36,7 @@ Container Manager → 项目 → 新增，项目路径选 `/volume1/docker/dockl
 ```yaml
 services:
   docklens:
-    image: ghcr.io/marod1m/docklens:v0.0.4
+    image: ghcr.io/marod1m/docklens:v0.0.5
     container_name: docklens
     restart: unless-stopped
     network_mode: host
@@ -96,7 +96,7 @@ docker compose -f docker-compose.pull.yml up -d
 | `DOCKLENS_HOST_SCAN` | `false` | 是否扫描宿主机监听端口（完整模式开启） |
 | `DOCKER_HOST` | `unix:///var/run/docker.sock` | Docker API 地址 |
 | `DOCKLENS_HOST_IP` | 空 | 多网卡或 bridge 模式下指定首选宿主机 IP |
-| `DOCKLENS_VERSION` | `0.0.4` | Compose 镜像标签；未配置时回退 `latest` |
+| `DOCKLENS_VERSION` | `0.0.5` | Compose 镜像标签；未配置时回退 `latest` |
 | `TZ` | `Asia/Shanghai` | 时区 |
 
 `docker-compose.yml`、`docker-compose.full.yml` 和 `docker-compose.pull.yml` 的主机端口由 `DOCKLENS_BIND`（默认 `0.0.0.0`）与 `DOCKLENS_PORT`（默认 `7577`）控制。`DOCKLENS_DEV`、`DOCKLENS_WEB_DIR` 和 `DOCKLENS_HOST_ID` 属于内部开发变量，普通部署无需设置。
