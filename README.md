@@ -17,13 +17,14 @@ DockLens 是一个 Docker 容器 IP、端口和端点可视化面板。单镜像
 - 支持多网络、多 IP、IPv4 / IPv6
 - 一键复制 IP、`IP:Port`、URL，支持 JSON、CSV、Markdown 导出
 - 端点列表每页 50 条，支持排序、筛选和详情抽屉前后切换
+- 同一应用同端口的 TCP/UDP 与 IPv4/IPv6 合并展示，详情列出全部协议与地址
 - 命令面板（`Ctrl/Cmd+K`）快速跳转页面、刷新和打开端点
 - 端口矩阵、空闲端口段、基于已采集端点的端口占用检查（不主动探测实时 socket）
 - Docker 子网、网关、IP 池和子网重叠提示
 - 容器网络拓扑图（仅 HOST / LAN / HOST_NET 端点）
 - 收藏、隐藏、标签，持久化到本地
 - 数据状态标记：实时 / 运行异常 / 数据过期 / 离线演示
-- 深色 / 浅色、移动端状态与刷新、减少动效
+- 深色 / 浅色独立配色与层次、移动端状态与刷新、减少动效
 - 支持群晖 Container Manager 单容器部署
 
 ![端点清单](docs/screenshots/endpoints.png)

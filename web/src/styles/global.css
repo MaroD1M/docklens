@@ -32,26 +32,26 @@
 
 [data-theme="light"] {
   color-scheme: light;
-  --bg-void: #eef5fb;
-  --bg-deep: #f5f9fd;
-  --bg-elevated: rgba(255, 255, 255, 0.78);
-  --bg-elevated-strong: rgba(255, 255, 255, 0.94);
-  --bg-soft: rgba(15, 118, 150, 0.06);
-  --border-holo: rgba(15, 118, 150, 0.2);
-  --border-soft: rgba(31, 65, 90, 0.12);
-  --border-active: rgba(15, 118, 150, 0.55);
-  --hologram: #066f89;
-  --hologram-dim: rgba(8, 127, 158, 0.12);
-  --plasma: #315fd4;
-  --ion: #0a6f56;
-  --amber: #8f5600;
-  --coral: #bf2142;
-  --violet: #6d4bd8;
-  --text-primary: #0c2233;
-  --text-secondary: #385061;
-  --text-muted: #536c7d;
-  --shadow-card: 0 16px 40px rgba(20, 60, 90, 0.1);
-  --shadow-float: 0 24px 70px rgba(20, 60, 90, 0.18);
+  --bg-void: #e7eff7;
+  --bg-deep: #f2f7fb;
+  --bg-elevated: rgba(255, 255, 255, 0.86);
+  --bg-elevated-strong: rgba(255, 255, 255, 0.97);
+  --bg-soft: rgba(15, 118, 150, 0.075);
+  --border-holo: rgba(15, 118, 150, 0.24);
+  --border-soft: rgba(31, 65, 90, 0.14);
+  --border-active: rgba(15, 118, 150, 0.62);
+  --hologram: #09657e;
+  --hologram-dim: rgba(8, 127, 158, 0.14);
+  --plasma: #2c56c7;
+  --ion: #08654e;
+  --amber: #7d4b00;
+  --coral: #b11f3f;
+  --violet: #6040c9;
+  --text-primary: #0a1e2b;
+  --text-secondary: #2d4657;
+  --text-muted: #5a7183;
+  --shadow-card: 0 12px 32px rgba(20, 60, 90, 0.11);
+  --shadow-float: 0 24px 64px rgba(20, 60, 90, 0.2);
 }
 
 * {
@@ -200,6 +200,24 @@ a {
   to { transform: translate3d(-60px, 40px, 0); }
 }
 
+[data-theme="light"] .app-bg {
+  background:
+    radial-gradient(ellipse 80% 55% at 18% -8%, rgba(15, 118, 150, 0.1), transparent 62%),
+    radial-gradient(ellipse 60% 50% at 88% 8%, rgba(79, 124, 255, 0.09), transparent 58%),
+    radial-gradient(ellipse 70% 60% at 55% 110%, rgba(59, 240, 176, 0.06), transparent 62%),
+    linear-gradient(180deg, var(--bg-void), var(--bg-deep));
+}
+
+[data-theme="light"] .app-bg::before {
+  background-image:
+    linear-gradient(rgba(15, 118, 150, 0.045) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(15, 118, 150, 0.045) 1px, transparent 1px);
+}
+
+[data-theme="light"] .app-bg::after {
+  opacity: 0.28;
+}
+
 /* ---------- Shell ---------- */
 
 .app-shell {
@@ -304,7 +322,8 @@ a {
 }
 
 [data-theme="light"] .sidebar {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(240, 247, 252, 0.86));
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(236, 245, 251, 0.9));
+  border-right-color: rgba(31, 65, 90, 0.16);
 }
 
 .brand {
@@ -601,7 +620,8 @@ a {
 }
 
 [data-theme="light"] .topbar {
-  background: rgba(245, 249, 253, 0.82);
+  background: rgba(247, 251, 254, 0.86);
+  border-bottom-color: rgba(31, 65, 90, 0.14);
 }
 
 .topbar-left {
@@ -997,6 +1017,22 @@ a {
   box-shadow: 0 22px 60px rgba(0, 0, 0, 0.45), 0 0 30px rgba(56, 232, 255, 0.06);
 }
 
+[data-theme="light"] .holo-card {
+  background:
+    linear-gradient(145deg, rgba(15, 118, 150, 0.04), transparent 46%),
+    var(--bg-elevated);
+  border-color: rgba(31, 65, 90, 0.13);
+}
+
+[data-theme="light"] .holo-card-interactive:hover {
+  border-color: rgba(15, 118, 150, 0.36);
+  box-shadow: 0 18px 44px rgba(20, 60, 90, 0.16), 0 0 0 1px rgba(15, 118, 150, 0.08);
+}
+
+[data-theme="light"] .holo-card::before {
+  background: linear-gradient(115deg, transparent 32%, rgba(15, 118, 150, 0.06) 50%, transparent 68%);
+}
+
 .holo-glow-cyan { box-shadow: var(--shadow-card), 0 0 34px rgba(56, 232, 255, 0.08); }
 .holo-glow-green { box-shadow: var(--shadow-card), 0 0 34px rgba(59, 240, 176, 0.08); }
 .holo-glow-amber { box-shadow: var(--shadow-card), 0 0 34px rgba(255, 184, 77, 0.08); }
@@ -1164,7 +1200,20 @@ a {
 }
 
 [data-theme="light"] .data-table th {
-  background: rgba(240, 247, 252, 0.95);
+  background: rgba(236, 245, 251, 0.97);
+  border-bottom-color: rgba(31, 65, 90, 0.16);
+}
+
+[data-theme="light"] .data-table td {
+  border-bottom-color: rgba(31, 65, 90, 0.075);
+}
+
+[data-theme="light"] .data-table tbody tr:hover {
+  background: rgba(15, 118, 150, 0.055);
+}
+
+[data-theme="light"] .data-table tbody tr.is-selected {
+  background: rgba(15, 118, 150, 0.09);
 }
 
 .data-table td {
@@ -1970,4 +2019,18 @@ a {
   .cmdk-backdrop {
     padding-top: 8vh;
   }
+}
+
+[data-theme="light"] .topbar {
+  box-shadow: 0 1px 0 rgba(20, 60, 90, 0.04), 0 8px 24px rgba(20, 60, 90, 0.035);
+}
+
+[data-theme="light"] .ep-search {
+  background: rgba(255, 255, 255, 0.92);
+  border-color: rgba(31, 65, 90, 0.14);
+}
+
+[data-theme="light"] .table-wrap {
+  background: rgba(255, 255, 255, 0.55);
+  border-color: rgba(31, 65, 90, 0.1);
 }

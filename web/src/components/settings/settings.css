@@ -464,5 +464,5 @@
 
 .settings-dirty {
   font-size: 11.5px;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }

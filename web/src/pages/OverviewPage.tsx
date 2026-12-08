@@ -28,6 +28,7 @@ import { SectionHeader } from "../components/ui/SectionHeader";
 import { StatusDot } from "../components/ui/StatusDot";
 import { useToast } from "../components/ui/Toast";
 import { useData, useEndpoints, useHostInfo, useNetworks, useOverview } from "../data/DataProvider";
+import { groupEndpoints } from "../components/endpoint/grouping";
 import { findPortConflicts } from "../lib/conflicts";
 import { dataStatusLabels, endpointStatusLabel } from "../lib/format";
 import {
@@ -93,6 +94,7 @@ export function OverviewPage() {
   const stats = overview.counts;
   const recentEvents = overview.recent;
   const quickAccess = overview.favorites.filter((endpoint) => !endpoint.hidden);
+  const quickGroups = useMemo(() => groupEndpoints(quickAccess), [quickAccess]);
   const portConflicts = useMemo(() => findPortConflicts(endpoints), [endpoints]);
   const portConflict = portConflicts[0] ?? null;
 
@@ -325,74 +327,88 @@ export function OverviewPage() {
               </Link>
             }
           />
-          {quickAccess.length > 0 ? (
+          {quickGroups.length > 0 ? (
             <div className="ov-quick-grid">
-              {quickAccess.map((endpoint) => (
-                <HoloCard key={endpoint.id} interactive className="ov-quick-card">
-                  <div className="ov-quick-top">
-                    <span className="ov-quick-mark" aria-hidden="true">
-                      {initials(endpoint.service)}
-                    </span>
-                    <div className="ov-quick-copy">
-                      <strong>{endpoint.service}</strong>
-                      <span>
-                        {endpoint.stack ? `${endpoint.stack} · ` : ""}
-                        {endpoint.network}
+              {quickGroups.map((group) => {
+                const endpoint = group.primary;
+                const protocolLabel = group.protocols
+                  .map((protocol) => protocol.toUpperCase())
+                  .join("+");
+                const address = endpointAddress(endpoint);
+                return (
+                  <HoloCard key={group.key} interactive className="ov-quick-card">
+                    <div className="ov-quick-top">
+                      <span className="ov-quick-mark" aria-hidden="true">
+                        {initials(endpoint.service)}
+                      </span>
+                      <div className="ov-quick-copy">
+                        <strong>{endpoint.service}</strong>
+                        <span>
+                          {endpoint.stack ? `${endpoint.stack} · ` : ""}
+                          {endpoint.network}
+                        </span>
+                      </div>
+                      <span className="ov-quick-status">
+                        <StatusDot status={endpoint.status} />
+                        {endpointStatusLabel(endpoint)}
                       </span>
                     </div>
-                    <span className="ov-quick-status">
-                      <StatusDot status={endpoint.status} />
-                      {endpointStatusLabel(endpoint)}
-                    </span>
-                  </div>
 
-                  <div className="ov-quick-address">
-                    <span className="mono">{endpointAddress(endpoint)}</span>
-                    <span className="ov-quick-port">
-                      {endpoint.containerPort ? `${endpoint.containerPort}/${endpoint.protocol}` : endpoint.protocol}
-                    </span>
-                  </div>
-
-                  <div className="ov-quick-badges">
-                    <Badge tone="cyan" dot>
-                      {endpoint.protocol.toUpperCase()}
-                    </Badge>
-                    <Badge tone="blue">{sourceLabels[endpoint.source]}</Badge>
-                    {endpoint.scope === "HOST_NET" && <Badge tone="violet">host 网络</Badge>}
-                  </div>
-
-                  <div className="ov-quick-actions">
-                    <CopyButton
-                      value={primaryIp(endpoint)}
-                      label="复制 IP"
-                      variant="ghost"
-                      toast={`已复制 ${primaryIp(endpoint)}`}
-                    />
-                    <CopyButton
-                      value={endpointAddress(endpoint)}
-                      label="复制端点"
-                      variant="ghost"
-                      toast={`已复制 ${endpointAddress(endpoint)}`}
-                    />
-                    {endpointUrl(endpoint) ? (
-                      <a
-                        className="btn btn-sm btn-primary ov-quick-open"
-                        href={endpointUrl(endpoint)}
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label={`打开 ${endpoint.service}`}
-                      >
-                        <ExternalLink size={13} aria-hidden="true" />
-                        打开
-                      </a>
-                    ) : (
-                      <span className="btn btn-sm ov-quick-open is-disabled" aria-disabled="true">
-                        无地址
+                    <div className="ov-quick-address">
+                      <span className="mono">{address}</span>
+                      <span className="ov-quick-port">
+                        {endpoint.containerPort ? `${endpoint.containerPort}/${protocolLabel}` : protocolLabel}
                       </span>
-                    )}
-                  </div>
-                </HoloCard>
-              ))}
+                    </div>
+
+                    <div className="ov-quick-badges">
+                      {group.protocols.map((protocol) => (
+                        <Badge key={protocol} tone="cyan" dot>
+                          {protocol.toUpperCase()}
+                        </Badge>
+                      ))}
+                      {group.sources.map((source) => (
+                        <Badge key={source} tone="blue">
+                          {sourceLabels[source]}
+                        </Badge>
+                      ))}
+                      {group.addressCount > 1 && <Badge tone="muted">{group.addressCount} 个地址</Badge>}
+                      {endpoint.scope === "HOST_NET" && <Badge tone="violet">host 网络</Badge>}
+                    </div>
+
+                    <div className="ov-quick-actions">
+                      <CopyButton
+                        value={primaryIp(endpoint)}
+                        label="复制 IP"
+                        variant="ghost"
+                        toast={`已复制 ${primaryIp(endpoint)}`}
+                      />
+                      <CopyButton
+                        value={address}
+                        label="复制端点"
+                        variant="ghost"
+                        toast={`已复制 ${address}`}
+                      />
+                      {group.url ? (
+                        <a
+                          className="btn btn-sm btn-primary ov-quick-open"
+                          href={group.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          aria-label={`打开 ${endpoint.service}`}
+                        >
+                          <ExternalLink size={13} aria-hidden="true" />
+                          打开
+                        </a>
+                      ) : (
+                        <span className="btn btn-sm ov-quick-open is-disabled" aria-disabled="true">
+                          无地址
+                        </span>
+                      )}
+                    </div>
+                  </HoloCard>
+                );
+              })}
             </div>
           ) : (
             <HoloCard className="ov-quick-empty">

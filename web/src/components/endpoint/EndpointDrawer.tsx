@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, ExternalLink, Eye, EyeOff, Star, X } from "lucide-react";
 import type { Endpoint, NetworkInfo } from "../../types";
 import { useContainers } from "../../data/DataProvider";
+import { collectGroupAddresses } from "./grouping";
 import {
   accessIpKindLabels,
   classNames,
@@ -18,6 +19,7 @@ import { StatusDot } from "../ui/StatusDot";
 
 interface EndpointDrawerProps {
   endpoint: Endpoint;
+  group?: Endpoint[];
   network?: NetworkInfo;
   hidden: boolean;
   favorite: boolean;
@@ -43,6 +45,7 @@ function formatAddress(ip: string, port: number): string {
 
 export function EndpointDrawer({
   endpoint,
+  group: groupProp,
   network,
   hidden,
   favorite,
@@ -56,6 +59,21 @@ export function EndpointDrawer({
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const drawerRef = useRef<HTMLElement | null>(null);
   const containers = useContainers();
+  const group = groupProp && groupProp.length > 0 ? groupProp : [endpoint];
+  const protocolOrder: Record<Endpoint["protocol"], number> = { tcp: 0, udp: 1, sctp: 2 };
+  const protocols = Array.from(new Set(group.map((item) => item.protocol))).sort(
+    (a, b) => protocolOrder[a] - protocolOrder[b],
+  );
+  const protocolLabel = protocols.map((protocol) => protocol.toUpperCase()).join(" + ");
+  const mappings = Array.from(
+    group.reduce((map, item) => {
+      const key = `${item.protocol}|${item.port}|${item.containerPort ?? ""}`;
+      const current = map.get(key);
+      if (current) current.sources.add(item.source);
+      else map.set(key, { item, sources: new Set([item.source]) });
+      return map;
+    }, new Map<string, { item: Endpoint; sources: Set<Endpoint["source"]> }>()),
+  ).map(([, value]) => value);
 
   useEffect(() => {
     setTab("overview");
@@ -117,8 +135,9 @@ export function EndpointDrawer({
   }, [endpoint.id]);
 
   const preferredIp = primaryIp(endpoint);
-  const accessIps = endpoint.accessIps?.length
-    ? endpoint.accessIps.filter((item) => item.ip)
+  const groupAddresses = collectGroupAddresses(group);
+  const accessIps = groupAddresses.length
+    ? groupAddresses
     : preferredIp
       ? [{ ip: preferredIp, kind: "lan" as const, preferred: true }]
       : [];
@@ -150,10 +169,10 @@ export function EndpointDrawer({
   const autoTags = useMemo(
     () => [
       `stack:${endpoint.stack ?? "未归类"}`,
-      `proto:${endpoint.protocol}`,
-      `source:${sourceLabels[endpoint.source]}`,
+      `proto:${protocols.join("+")}`,
+      ...Array.from(new Set(group.map((item) => `source:${sourceLabels[item.source]}`))),
     ],
-    [endpoint],
+    [endpoint, group, protocolLabel],
   );
 
   return (
@@ -173,7 +192,7 @@ export function EndpointDrawer({
               {endpoint.service}
             </h2>
             <p className="ep-drawer-sub">
-              {endpointAddress(endpoint)} · {endpoint.container}
+              {protocolLabel} · {endpointAddress(endpoint)} · {endpoint.container}
             </p>
           </div>
           <div className="ep-drawer-head-actions">
@@ -299,8 +318,14 @@ export function EndpointDrawer({
                     <strong>{scopeLabels[endpoint.scope]}</strong>
                   </div>
                   <div className="detail-item">
+                    <span>协议</span>
+                    <strong>{protocolLabel}</strong>
+                  </div>
+                  <div className="detail-item">
                     <span>来源</span>
-                    <strong>{sourceLabels[endpoint.source]}</strong>
+                    <strong>
+                      {Array.from(new Set(group.map((item) => sourceLabels[item.source]))).join(" / ")}
+                    </strong>
                   </div>
                   <div className="detail-item">
                     <span>可信度</span>
@@ -358,7 +383,7 @@ export function EndpointDrawer({
                   <span>{endpointAddress(endpoint)}</span>
                   <span className="arrow">→</span>
                   <span>
-                    {endpoint.containerPort ?? endpoint.port}/{endpoint.protocol}
+                    {endpoint.containerPort ?? endpoint.port}/{protocolLabel}
                   </span>
                 </div>
 
@@ -371,7 +396,10 @@ export function EndpointDrawer({
                     {accessIps.map((item) => {
                       const address = formatAddress(item.ip, endpoint.port);
                       return (
-                        <div className="ep-address-row" key={`${item.ip}-${item.kind}`}>
+                        <div
+                          className="ep-address-row"
+                          key={`${item.ip}-${item.kind}-${item.iface ?? ""}`}
+                        >
                           <div className="ep-address-main">
                             <strong>{address}</strong>
                             <span>
@@ -429,23 +457,31 @@ export function EndpointDrawer({
                 <div className="ep-drawer-section">
                   <div className="ep-section-head">
                     <span className="ep-drawer-section-title">端口映射</span>
+                    <span className="small muted">{mappings.length} 个协议映射</span>
                   </div>
-                  <div className="ep-address-row">
-                    <div className="ep-address-main">
-                      <strong>
-                        {endpoint.port}/{endpoint.protocol} →{" "}
-                        {endpoint.containerPort ?? "—"}/{endpoint.protocol}
-                      </strong>
-                      <span>宿主 → 容器</span>
-                    </div>
-                    <CopyButton
-                      value={`${endpoint.port}/${endpoint.protocol} → ${endpoint.containerPort ?? endpoint.port}/${endpoint.protocol}`}
-                      variant="chip"
-                      iconOnly
-                      title="复制映射关系"
-                      toast="已复制端口映射"
-                    />
-                  </div>
+                  {mappings.map(({ item, sources }) => {
+                    const mapping = `${item.port}/${item.protocol} → ${
+                      item.containerPort ?? "—"
+                    }/${item.protocol}`;
+                    const sourceText = Array.from(sources)
+                      .map((source) => sourceLabels[source])
+                      .join(" / ");
+                    return (
+                      <div className="ep-address-row" key={`${item.protocol}-${item.containerPort ?? ""}`}>
+                        <div className="ep-address-main">
+                          <strong>{mapping}</strong>
+                          <span>{sourceText} · 宿主 → 容器</span>
+                        </div>
+                        <CopyButton
+                          value={mapping}
+                          variant="chip"
+                          iconOnly
+                          title={`复制 ${item.protocol.toUpperCase()} 映射`}
+                          toast="已复制端口映射"
+                        />
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}

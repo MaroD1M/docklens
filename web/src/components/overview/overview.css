@@ -1002,3 +1002,58 @@
   color: var(--text-muted);
   font-size: 12.5px;
 }
+
+[data-theme="light"] .ov-radar-ring {
+  stroke: rgba(9, 101, 126, 0.2);
+}
+
+[data-theme="light"] .ov-radar-ring.is-outer {
+  stroke: rgba(9, 101, 126, 0.34);
+}
+
+[data-theme="light"] .ov-radar-axis {
+  stroke: rgba(9, 101, 126, 0.24);
+}
+
+[data-theme="light"] .ov-radar-axis.is-faint {
+  stroke: rgba(9, 101, 126, 0.12);
+}
+
+[data-theme="light"] .ov-radar-sweep-line {
+  stroke: rgba(9, 101, 126, 0.7);
+  filter: drop-shadow(0 0 3px rgba(9, 101, 126, 0.35));
+}
+
+[data-theme="light"] .ov-radar-dot {
+  stroke: rgba(255, 255, 255, 0.95);
+  stroke-width: 1.2;
+}
+
+[data-theme="light"] .ov-radar-core-ring {
+  stroke: rgba(9, 101, 126, 0.45);
+}
+
+[data-theme="light"] .ov-radar-core-dot {
+  filter: none;
+}
+
+[data-theme="light"] .ov-legend-dot {
+  box-shadow: none;
+}
+
+[data-theme="light"] .ov-radar-stage {
+  border-radius: 12px;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(15, 118, 150, 0.05), transparent 68%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.42), transparent 70%);
+}
+
+[data-theme="light"] .ov-metric-danger {
+  background:
+    linear-gradient(145deg, rgba(177, 31, 63, 0.055), transparent 55%),
+    var(--bg-elevated);
+}
+
+[data-theme="light"] .ov-attention-item.is-danger {
+  background: rgba(177, 31, 63, 0.045);
+}

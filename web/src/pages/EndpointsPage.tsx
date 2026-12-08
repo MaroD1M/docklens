@@ -36,6 +36,7 @@ import { StatusDot } from "../components/ui/StatusDot";
 import { useToast } from "../components/ui/Toast";
 import { EndpointDrawer } from "../components/endpoint/EndpointDrawer";
 import { matchesEndpointQuery, queryRequestsHidden } from "../components/endpoint/search";
+import { groupEndpoints, type EndpointGroup } from "../components/endpoint/grouping";
 import "../components/endpoint/endpoint.css";
 
 type ScopeFilter = EndpointScope | "ALL";
@@ -61,7 +62,13 @@ function compareEndpoints(a: Endpoint, b: Endpoint, key: SortKey): number {
   if (key === "port") return a.port - b.port;
   if (key === "ip") return primaryIp(a).localeCompare(primaryIp(b), "zh-CN", { numeric: true });
   if (key === "updated") return a.updatedAt.localeCompare(b.updatedAt);
-  return a.service.localeCompare(b.service, "zh-CN", { numeric: true });
+  const service = a.service.localeCompare(b.service, "zh-CN", { numeric: true });
+  return service !== 0 ? service : a.port - b.port;
+}
+
+function compareGroups(a: EndpointGroup, b: EndpointGroup, key: SortKey): number {
+  if (key === "updated") return a.updatedAt.localeCompare(b.updatedAt);
+  return compareEndpoints(a.primary, b.primary, key);
 }
 
 type BadgeTone = "cyan" | "blue" | "green" | "amber" | "red" | "muted" | "violet";
@@ -191,9 +198,6 @@ export function EndpointsPage() {
   const getNetwork = (endpoint: Endpoint) =>
     networkById.get(endpoint.networkId ?? "") ?? networkByName.get(endpoint.network);
 
-  const isHidden = (endpoint: Endpoint) => endpoint.hidden;
-  const isFavorite = (endpoint: Endpoint) => endpoint.favorite;
-
   const visibleEndpoints = useMemo(() => {
     const includeHidden = showHidden || queryRequestsHidden(keyword);
     return endpoints.filter((endpoint) => {
@@ -205,17 +209,20 @@ export function EndpointsPage() {
     });
   }, [endpoints, keyword, scope, source, protocol, showHidden]);
 
-  const sortedEndpoints = useMemo(() => {
-    const [key, dir] = sort.split(":") as [SortKey, SortDir];
-    const sorted = [...visibleEndpoints].sort((a, b) => compareEndpoints(a, b, key));
-    return dir === "desc" ? sorted.reverse() : sorted;
-  }, [visibleEndpoints, sort]);
+  const visibleGroups = useMemo(() => groupEndpoints(visibleEndpoints), [visibleEndpoints]);
+  const allGroups = useMemo(() => groupEndpoints(endpoints), [endpoints]);
 
-  const totalPages = Math.max(1, Math.ceil(sortedEndpoints.length / pageSize));
+  const sortedGroups = useMemo(() => {
+    const [key, dir] = sort.split(":") as [SortKey, SortDir];
+    const sorted = [...visibleGroups].sort((a, b) => compareGroups(a, b, key));
+    return dir === "desc" ? sorted.reverse() : sorted;
+  }, [visibleGroups, sort]);
+
+  const totalPages = Math.max(1, Math.ceil(sortedGroups.length / pageSize));
   const currentPage = Math.min(page, totalPages);
-  const pagedEndpoints = useMemo(
-    () => sortedEndpoints.slice((currentPage - 1) * pageSize, currentPage * pageSize),
-    [sortedEndpoints, currentPage],
+  const pagedGroups = useMemo(
+    () => sortedGroups.slice((currentPage - 1) * pageSize, currentPage * pageSize),
+    [sortedGroups, currentPage],
   );
 
   const hiddenCount = useMemo(
@@ -262,11 +269,19 @@ export function EndpointsPage() {
     input.indeterminate = count > 0 && count < visibleIds.length;
   }, [visibleIds, selected]);
 
-  const toggleSelected = (id: string) => {
+  const isGroupSelected = (group: EndpointGroup) =>
+    group.endpoints.every((endpoint) => selected.has(endpoint.id));
+
+  const selectedGroupCount = sortedGroups.filter(isGroupSelected).length;
+
+  const toggleGroup = (group: EndpointGroup) => {
     setSelected((current) => {
       const next = new Set(current);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      const allSelected = group.endpoints.every((endpoint) => next.has(endpoint.id));
+      for (const endpoint of group.endpoints) {
+        if (allSelected) next.delete(endpoint.id);
+        else next.add(endpoint.id);
+      }
       return next;
     });
   };
@@ -323,50 +338,53 @@ export function EndpointsPage() {
     push(`已导出 ${exportTargets.length} 个端点为 ${label}`);
   };
 
-  const toggleFavorite = async (id: string) => {
-    const endpoint = endpoints.find((item) => item.id === id);
-    if (!endpoint) return;
-    const next = !endpoint.favorite;
-    const saved = await updateEndpointMeta(id, { favorite: next });
-    if (saved) {
-      push(`${next ? "已收藏" : "已取消收藏"} ${endpoint.service}`, "success");
-    } else {
-      push(
-        `${next ? "收藏" : "取消收藏"} ${endpoint.service} 未保存，服务端状态可能稍后回滚`,
-        "warning",
-      );
-    }
+  const toggleFavorite = async (group: EndpointGroup) => {
+    const next = !group.favorite;
+    const saved = await Promise.all(
+      group.endpoints.map((endpoint) => updateEndpointMeta(endpoint.id, { favorite: next })),
+    );
+    const allSaved = saved.every(Boolean);
+    push(
+      allSaved
+        ? `${next ? "已收藏" : "已取消收藏"} ${group.primary.service}`
+        : `${next ? "收藏" : "取消收藏"} ${group.primary.service} 未完全保存，服务端状态可能稍后回滚`,
+      allSaved ? "success" : "warning",
+    );
   };
 
-  const toggleHidden = async (id: string) => {
-    const endpoint = endpoints.find((item) => item.id === id);
-    if (!endpoint) return;
-    const next = !endpoint.hidden;
-    const saved = await updateEndpointMeta(id, { hidden: next });
-    if (saved) {
-      push(`${next ? "已隐藏" : "已取消隐藏"} ${endpoint.service}`, "success");
-    } else {
-      push(
-        `${next ? "隐藏" : "取消隐藏"} ${endpoint.service} 未保存，服务端状态可能稍后回滚`,
-        "warning",
-      );
-    }
+  const toggleHidden = async (group: EndpointGroup) => {
+    const next = !group.hidden;
+    const saved = await Promise.all(
+      group.endpoints.map((endpoint) => updateEndpointMeta(endpoint.id, { hidden: next })),
+    );
+    const allSaved = saved.every(Boolean);
+    push(
+      allSaved
+        ? `${next ? "已隐藏" : "已取消隐藏"} ${group.primary.service}`
+        : `${next ? "隐藏" : "取消隐藏"} ${group.primary.service} 未完全保存，服务端状态可能稍后回滚`,
+      allSaved ? "success" : "warning",
+    );
   };
 
   const activeIndex = activeId
-    ? sortedEndpoints.findIndex((endpoint) => endpoint.id === activeId)
+    ? sortedGroups.findIndex((group) => group.endpoints.some((endpoint) => endpoint.id === activeId))
     : -1;
-  const activeEndpoint = activeId
-    ? endpoints.find((endpoint) => endpoint.id === activeId) ?? null
-    : null;
+  const activeGroup =
+    activeIndex >= 0
+      ? sortedGroups[activeIndex]
+      : activeId
+        ? allGroups.find((group) => group.endpoints.some((endpoint) => endpoint.id === activeId)) ?? null
+        : null;
+  const activeEndpoint =
+    activeGroup?.primary ?? (activeId ? endpoints.find((endpoint) => endpoint.id === activeId) ?? null : null);
 
   const goToNeighbor = (offset: number) => {
     if (activeIndex < 0) return;
-    const next = sortedEndpoints[activeIndex + offset];
-    if (next) setActiveId(next.id);
+    const next = sortedGroups[activeIndex + offset];
+    if (next) setActiveId(next.primary.id);
   };
 
-  const exportTargets = selectedEndpoints.length > 0 ? selectedEndpoints : sortedEndpoints;
+  const exportTargets = selectedEndpoints.length > 0 ? selectedEndpoints : visibleEndpoints;
   const exportSuffix = selectedEndpoints.length > 0 ? "selected" : "filtered";
   const filterSummary = activeFilters.join(" · ");
 
@@ -376,7 +394,9 @@ export function EndpointsPage() {
         <div>
           <h1 className="page-title">端点</h1>
           <p className="page-subtitle">
-            {endpoints.length} 个端点 · 显示 {visibleEndpoints.length}
+            {endpoints.length} 个端点
+            {visibleGroups.length !== visibleEndpoints.length && <> · 合并为 {visibleGroups.length} 行</>}
+            {" · "}显示 {visibleGroups.length} 行
             {hiddenCount > 0 && <> · 隐藏 {hiddenCount}</>}
           </p>
           {filterSummary && <div className="ep-filter-summary">{filterSummary}</div>}
@@ -648,18 +668,21 @@ export function EndpointsPage() {
               </tr>
             </thead>
             <tbody>
-              {pagedEndpoints.map((endpoint) => {
-                const hidden = isHidden(endpoint);
-                const favorite = isFavorite(endpoint);
+              {pagedGroups.map((group) => {
+                const endpoint = group.primary;
+                const hidden = group.hidden;
+                const favorite = group.favorite;
                 const status = displayStatus(endpoint, hidden);
                 const network = getNetwork(endpoint);
                 const address = endpointAddress(endpoint);
-                const url = endpointUrl(endpoint);
-                const selectedRow = selected.has(endpoint.id);
+                const url = group.url;
+                const selectedRow = isGroupSelected(group);
+                const protocolLabel = group.protocols.map((protocol) => protocol.toUpperCase()).join("+");
+                const mappingPort = endpoint.containerPort ?? "—";
 
                 return (
                   <tr
-                    key={endpoint.id}
+                    key={group.key}
                     className={classNames(
                       hidden && "is-hidden-row",
                       selectedRow && "is-selected",
@@ -670,8 +693,8 @@ export function EndpointsPage() {
                         type="checkbox"
                         className="ep-checkbox"
                         checked={selectedRow}
-                        onChange={() => toggleSelected(endpoint.id)}
-                        aria-label={`选择 ${endpoint.service}`}
+                        onChange={() => toggleGroup(group)}
+                        aria-label={`选择 ${endpoint.service} ${endpoint.port} ${protocolLabel}`}
                       />
                     </td>
                     <td>
@@ -693,9 +716,11 @@ export function EndpointsPage() {
                     </td>
                     <td>
                       <div className="ep-source-cell">
-                        <Badge tone={sourceTone[endpoint.source]} dot>
-                          {sourceLabels[endpoint.source]}
-                        </Badge>
+                        {group.sources.map((source) => (
+                          <Badge key={source} tone={sourceTone[source]} dot>
+                            {sourceLabels[source]}
+                          </Badge>
+                        ))}
                         <span className="ep-scope-hint">{scopeLabels[endpoint.scope]}</span>
                       </div>
                     </td>
@@ -708,9 +733,9 @@ export function EndpointsPage() {
                     <td>
                       <div className="ip-list">
                         <span className="ip-primary">{primaryIp(endpoint)}</span>
-                        {endpoint.accessIps && endpoint.accessIps.length > 1 && (
+                        {group.addressCount > 1 && (
                           <span className="ip-secondary" title="查看全部访问地址">
-                            {endpoint.accessIps.length} 个地址
+                            {group.addressCount} 个地址
                           </span>
                         )}
                       </div>
@@ -720,14 +745,19 @@ export function EndpointsPage() {
                         <strong>{endpoint.port}</strong>
                         <em>→</em>
                         <span>
-                          {endpoint.containerPort ?? "—"}/{endpoint.protocol}
+                          {mappingPort}
+                          {group.protocols.length === 1 ? `/${group.protocols[0]}` : ""}
                         </span>
                       </span>
                     </td>
                     <td>
-                      <Badge tone={protocolTone[endpoint.protocol]}>
-                        {endpoint.protocol.toUpperCase()}
-                      </Badge>
+                      <div className="ep-protocol-cell">
+                        {group.protocols.map((protocol) => (
+                          <Badge key={protocol} tone={protocolTone[protocol]}>
+                            {protocol.toUpperCase()}
+                          </Badge>
+                        ))}
+                      </div>
                     </td>
                     <td>
                       <CopyButton
@@ -776,7 +806,7 @@ export function EndpointsPage() {
                           aria-label={favorite ? "取消收藏" : "收藏端点"}
                           aria-pressed={favorite}
                           title={favorite ? "取消收藏" : "收藏"}
-                          onClick={() => void toggleFavorite(endpoint.id)}
+                          onClick={() => void toggleFavorite(group)}
                         >
                           <Star size={15} fill={favorite ? "currentColor" : "none"} />
                         </button>
@@ -786,7 +816,7 @@ export function EndpointsPage() {
                           aria-label={hidden ? "取消隐藏" : "隐藏端点"}
                           aria-pressed={hidden}
                           title={hidden ? "取消隐藏" : "隐藏"}
-                          onClick={() => void toggleHidden(endpoint.id)}
+                          onClick={() => void toggleHidden(group)}
                         >
                           {hidden ? <Eye size={15} /> : <EyeOff size={15} />}
                         </button>
@@ -809,17 +839,20 @@ export function EndpointsPage() {
         </div>
       ) : (
         <div className="ep-card-grid">
-          {pagedEndpoints.map((endpoint) => {
-            const hidden = isHidden(endpoint);
-            const favorite = isFavorite(endpoint);
+          {pagedGroups.map((group) => {
+            const endpoint = group.primary;
+            const hidden = group.hidden;
+            const favorite = group.favorite;
             const status = displayStatus(endpoint, hidden);
             const address = endpointAddress(endpoint);
-            const url = endpointUrl(endpoint);
-            const selectedRow = selected.has(endpoint.id);
+            const url = group.url;
+            const selectedRow = isGroupSelected(group);
+            const protocolLabel = group.protocols.map((protocol) => protocol.toUpperCase()).join("+");
+            const tags = Array.from(new Set(group.endpoints.flatMap((item) => item.tags)));
 
             return (
               <article
-                key={endpoint.id}
+                key={group.key}
                 className={classNames(
                   "ep-card",
                   hidden && "is-hidden-row",
@@ -831,8 +864,8 @@ export function EndpointsPage() {
                     type="checkbox"
                     className="ep-checkbox"
                     checked={selectedRow}
-                    onChange={() => toggleSelected(endpoint.id)}
-                    aria-label={`选择 ${endpoint.service}`}
+                    onChange={() => toggleGroup(group)}
+                    aria-label={`选择 ${endpoint.service} ${endpoint.port} ${protocolLabel}`}
                   />
                   <span className="service-mark">{endpoint.service.slice(0, 1)}</span>
                   <div className="ep-card-title">
@@ -855,31 +888,33 @@ export function EndpointsPage() {
                 </div>
 
                 <div className="ep-card-badges">
-                  <Badge tone={sourceTone[endpoint.source]} dot>
-                    {sourceLabels[endpoint.source]}
-                  </Badge>
+                  {group.sources.map((source) => (
+                    <Badge key={source} tone={sourceTone[source]} dot>
+                      {sourceLabels[source]}
+                    </Badge>
+                  ))}
                   <Badge tone="blue">{scopeLabels[endpoint.scope]}</Badge>
-                  <Badge tone={protocolTone[endpoint.protocol]}>
-                    {endpoint.protocol.toUpperCase()}
-                  </Badge>
+                  {group.protocols.map((protocol) => (
+                    <Badge key={protocol} tone={protocolTone[protocol]}>
+                      {protocol.toUpperCase()}
+                    </Badge>
+                  ))}
+                  {group.addressCount > 1 && <Badge tone="muted">{group.addressCount} 个地址</Badge>}
                   <span className="ep-status">
                     <StatusDot status={status.dot} />
                     <span>{status.label}</span>
                   </span>
                 </div>
 
-                {endpoint.tags.length > 0 && (
-                  <div
-                    className="ep-card-tags"
-                    title={endpoint.tags.map((tag) => `#${tag}`).join(" · ")}
-                  >
-                    {endpoint.tags.slice(0, 3).map((tag) => (
+                {tags.length > 0 && (
+                  <div className="ep-card-tags" title={tags.map((tag) => `#${tag}`).join(" · ")}>
+                    {tags.slice(0, 3).map((tag) => (
                       <span className="ep-tag" key={tag}>
                         #{tag}
                       </span>
                     ))}
-                    {endpoint.tags.length > 3 && (
-                      <span className="ep-tag ep-tag-more">+{endpoint.tags.length - 3}</span>
+                    {tags.length > 3 && (
+                      <span className="ep-tag ep-tag-more">+{tags.length - 3}</span>
                     )}
                   </div>
                 )}
@@ -907,7 +942,7 @@ export function EndpointsPage() {
                     aria-label={favorite ? "取消收藏" : "收藏端点"}
                     aria-pressed={favorite}
                     title={favorite ? "取消收藏" : "收藏"}
-                    onClick={() => void toggleFavorite(endpoint.id)}
+                    onClick={() => void toggleFavorite(group)}
                   >
                     <Star size={15} fill={favorite ? "currentColor" : "none"} />
                   </button>
@@ -917,7 +952,7 @@ export function EndpointsPage() {
                     aria-label={hidden ? "取消隐藏" : "隐藏端点"}
                     aria-pressed={hidden}
                     title={hidden ? "取消隐藏" : "隐藏"}
-                    onClick={() => void toggleHidden(endpoint.id)}
+                    onClick={() => void toggleHidden(group)}
                   >
                     {hidden ? <Eye size={15} /> : <EyeOff size={15} />}
                   </button>
@@ -928,10 +963,10 @@ export function EndpointsPage() {
         </div>
       )}
 
-      {sortedEndpoints.length > pageSize && (
+      {sortedGroups.length > pageSize && (
         <nav className="ep-pagination" aria-label="端点分页">
           <span className="ep-pagination-info">
-            第 {currentPage} / {totalPages} 页 · 共 {sortedEndpoints.length} 条
+            第 {currentPage} / {totalPages} 页 · 共 {sortedGroups.length} 行
           </span>
           <div className="ep-pagination-actions">
             <button
@@ -973,7 +1008,7 @@ export function EndpointsPage() {
       {selectedEndpoints.length > 0 && (
         <div className="ep-bulk-bar" role="region" aria-label="批量操作">
           <div className="ep-bulk-count">
-            <CheckCheck size={14} /> 已选 <strong>{selectedEndpoints.length}</strong>
+            <CheckCheck size={14} /> 已选 <strong>{selectedGroupCount}</strong> 行
           </div>
           <button
             type="button"
@@ -1023,17 +1058,22 @@ export function EndpointsPage() {
         </div>
       )}
 
-      {activeEndpoint && (
+      {activeEndpoint && activeGroup && (
         <EndpointDrawer
           endpoint={activeEndpoint}
+          group={activeGroup.endpoints}
           network={getNetwork(activeEndpoint)}
-          hidden={isHidden(activeEndpoint)}
-          favorite={isFavorite(activeEndpoint)}
+          hidden={activeGroup.hidden}
+          favorite={activeGroup.favorite}
           onClose={() => setActiveId(null)}
-          onToggleFavorite={() => void toggleFavorite(activeEndpoint.id)}
-          onToggleHidden={() => void toggleHidden(activeEndpoint.id)}
+          onToggleFavorite={() => void toggleFavorite(activeGroup)}
+          onToggleHidden={() => void toggleHidden(activeGroup)}
           onPrev={activeIndex > 0 ? () => goToNeighbor(-1) : undefined}
-          onNext={activeIndex >= 0 && activeIndex < sortedEndpoints.length - 1 ? () => goToNeighbor(1) : undefined}
+          onNext={
+            activeIndex >= 0 && activeIndex < sortedGroups.length - 1
+              ? () => goToNeighbor(1)
+              : undefined
+          }
         />
       )}
     </div>

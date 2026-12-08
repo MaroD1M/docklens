@@ -1050,3 +1050,9 @@
     margin-left: 0;
   }
 }
+
+.ep-protocol-cell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
