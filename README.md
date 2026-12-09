@@ -19,12 +19,13 @@ DockLens 是一个 Docker 容器 IP、端口和端点可视化面板。单镜像
 - 端点列表每页 50 条，支持排序、筛选和详情抽屉前后切换
 - 同一应用同端口的 TCP/UDP 与 IPv4/IPv6 合并展示，详情列出全部协议与地址
 - 命令面板（`Ctrl/Cmd+K`）快速跳转页面、刷新和打开端点
+- 筛选、排序和分页同步到 URL；总览图表可钻取，顶栏可打开活动与告警
 - 端口矩阵、空闲端口段、基于已采集端点的端口占用检查（不主动探测实时 socket）
 - Docker 子网、网关、IP 池和子网重叠提示
 - 容器网络拓扑图（仅 HOST / LAN / HOST_NET 端点）
 - 收藏、隐藏、标签，持久化到本地
 - 数据状态标记：实时 / 运行异常 / 数据过期 / 离线演示
-- 深色 / 浅色独立配色与层次、移动端状态与刷新、减少动效
+- 深色主题层次与舒适度、移动端状态与刷新、减少动效
 - 支持群晖 Container Manager 单容器部署
 
 ![端点清单](docs/screenshots/endpoints.png)
@@ -36,7 +37,7 @@ Container Manager → 项目 → 新增，项目路径选 `/volume1/docker/dockl
 ```yaml
 services:
   docklens:
-    image: ghcr.io/marod1m/docklens:v0.0.5
+    image: ghcr.io/marod1m/docklens:v0.0.6
     container_name: docklens
     restart: unless-stopped
     network_mode: host
@@ -96,7 +97,7 @@ docker compose -f docker-compose.pull.yml up -d
 | `DOCKLENS_HOST_SCAN` | `false` | 是否扫描宿主机监听端口（完整模式开启） |
 | `DOCKER_HOST` | `unix:///var/run/docker.sock` | Docker API 地址 |
 | `DOCKLENS_HOST_IP` | 空 | 多网卡或 bridge 模式下指定首选宿主机 IP |
-| `DOCKLENS_VERSION` | `0.0.5` | Compose 镜像标签；未配置时回退 `latest` |
+| `DOCKLENS_VERSION` | `0.0.6` | Compose 镜像标签；未配置时回退 `latest` |
 | `TZ` | `Asia/Shanghai` | 时区 |
 
 `docker-compose.yml`、`docker-compose.full.yml` 和 `docker-compose.pull.yml` 的主机端口由 `DOCKLENS_BIND`（默认 `0.0.0.0`）与 `DOCKLENS_PORT`（默认 `7577`）控制。`DOCKLENS_DEV`、`DOCKLENS_WEB_DIR` 和 `DOCKLENS_HOST_ID` 属于内部开发变量，普通部署无需设置。

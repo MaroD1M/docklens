@@ -69,7 +69,7 @@ Docker 不可用时返回 `degraded`，但 HTTP 状态仍为 `200`。
   "scanning": false,
   "lastScan": "2026-11-16T10:32:00Z",
   "uptime": "12m30s",
-  "version": "0.0.5",
+  "version": "0.0.6",
   "commit": "abc1234",
   "buildDate": "2026-11-16T10:00:00Z"
 }
@@ -366,10 +366,10 @@ Web UI 的导出在浏览器内完成，范围是当前选中或筛选后的端�
 ```bash
 curl -X PUT http://127.0.0.1:7577/api/v1/settings \
   -H 'Content-Type: application/json' \
-  -d '{"theme":"dark","animations":true,"density":"comfortable"}'
+  -d '{"animations":true,"density":"comfortable"}'
 ```
 
-请求体**替换**服务端保存的整个设置映射（不是合并）；只更新部分键时请把原有键一起提交。当前已知键为 `theme`、`animations`、`density`，服务端按原样保存。Web UI 同时把设置写入浏览器 `localStorage`，作为服务端不可用时的回退；GET 返回缺少的键时，客户端使用本地值。
+请求体**替换**服务端保存的整个设置映射（不是合并）；只更新部分键时请把原有键一起提交。当前 Web UI 使用 `animations`、`density` 两个键，服务端按原样保存；旧的 `theme` 键会被忽略。Web UI 同时把设置写入浏览器 `localStorage`，作为服务端不可用时的回退；GET 返回缺少的键时，客户端使用本地值。
 
 ## 刷新
 
