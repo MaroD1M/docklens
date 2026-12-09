@@ -118,13 +118,11 @@ export function PortsPage() {
 
       <div className="ports-workspace">
         <div className="ports-main">
-          <PortConflicts conflicts={conflicts} onJump={jumpToPort} />
+          {conflicts.length > 0 && <PortConflicts conflicts={conflicts} onJump={jumpToPort} />}
 
           <HoloCard className="ports-matrix-card" as="section">
             <SectionHeader
-              eyebrow={`${range.start}–${range.end} · ${protocol.toUpperCase()}`}
               title="端口矩阵"
-              subtitle="固定 256 端口窗口 · 红色格子为冲突"
               action={
                 <div className="segmented" role="group" aria-label="选择端口协议">
                   {(["tcp", "udp"] as PortProtocol[]).map((item) => (
@@ -185,16 +183,6 @@ export function PortsPage() {
                   下一窗
                 </button>
               </div>
-
-              <div className="ports-window-readout" aria-live="polite">
-                <span className="mono">
-                  {range.start}–{range.end}
-                </span>
-                <span>共 {range.end - range.start + 1} 个端口</span>
-                {conflictsInRange.length > 0 && (
-                  <strong>{conflictsInRange.length} 处冲突</strong>
-                )}
-              </div>
             </div>
 
             <div className="ports-presets">
@@ -211,7 +199,6 @@ export function PortsPage() {
                   </button>
                 ))}
               </div>
-              <span className="ports-range-hint">可输入 1–65535 的任意起始端口</span>
             </div>
 
             <PortMatrix

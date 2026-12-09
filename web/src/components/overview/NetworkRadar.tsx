@@ -1,3 +1,5 @@
+import { useMemo } from "react";
+import { useNavigate } from "react-router-dom";
 import type { Endpoint } from "../../types";
 import { HoloCard } from "../ui/HoloCard";
 import { findPortConflicts } from "../../lib/conflicts";
@@ -41,9 +43,9 @@ function hashString(value: string): number {
   return hash >>> 0;
 }
 
-function dotPoint(endpoint: Endpoint, index: number) {
+function dotPoint(endpoint: Endpoint) {
   const seed = hashString(endpoint.id);
-  const angle = (index * 137.508 + (seed % 47)) * (Math.PI / 180);
+  const angle = (((seed % 3600) / 10 + ((seed >>> 13) % 23)) * Math.PI) / 180;
   const radial = 34 + (((seed >>> 11) % 1000) / 1000) * (MAX_RADIUS - 34);
   return {
     x: CENTER + Math.cos(angle) * radial,
@@ -59,8 +61,21 @@ interface NetworkRadarProps {
   endpoints: Endpoint[];
 }
 
+const legendTargets: Record<string, string> = {
+  host: "/endpoints?scope=HOST",
+  hostnet: "/endpoints?scope=HOST_NET",
+  lan: "/endpoints?scope=LAN",
+  container: "/endpoints?scope=CONTAINER",
+  overlay: "/endpoints?scope=OVERLAY",
+  external: "/endpoints?scope=EXTERNAL",
+  stale: "/endpoints?q=state%3Astale",
+  muted: "/endpoints?q=hidden%3Atrue",
+  danger: "/ports",
+};
+
 export function NetworkRadar({ endpoints }: NetworkRadarProps) {
-  const conflicts = conflictIds(endpoints);
+  const navigate = useNavigate();
+  const conflicts = useMemo(() => conflictIds(endpoints), [endpoints]);
   const counts = new Map<string, number>();
   const scopes = new Set<Endpoint["scope"]>();
 
@@ -150,8 +165,8 @@ export function NetworkRadar({ endpoints }: NetworkRadarProps) {
             />
           </g>
 
-          {endpoints.map((endpoint, index) => {
-            const point = dotPoint(endpoint, index);
+          {endpoints.map((endpoint) => {
+            const point = dotPoint(endpoint);
             const tone =
               endpoint.status === "stale"
                 ? "stale"
@@ -186,11 +201,17 @@ export function NetworkRadar({ endpoints }: NetworkRadarProps) {
 
       <div className="ov-radar-legend">
         {visibleLegend.map((item) => (
-          <span key={item.tone} className="ov-legend-item">
+          <button
+            key={item.tone}
+            type="button"
+            className="ov-legend-item"
+            title={`查看 ${item.label} 端点`}
+            onClick={() => navigate(legendTargets[item.tone] ?? "/endpoints")}
+          >
             <span className={`ov-legend-dot ov-legend-dot--${item.tone}`} />
             {item.label}
             <span className="ov-legend-count mono">{counts.get(item.tone) ?? 0}</span>
-          </span>
+          </button>
         ))}
       </div>
     </HoloCard>

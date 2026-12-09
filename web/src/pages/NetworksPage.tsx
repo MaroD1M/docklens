@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { ArrowLeft, Download } from "lucide-react";
-import { useNetworks } from "../data/DataProvider";
+import { useData, useNetworks } from "../data/DataProvider";
 import { useToast } from "../components/ui/Toast";
 import { downloadText } from "../lib/export";
 import { CopyButton } from "../components/ui/CopyButton";
@@ -25,6 +25,7 @@ function scrollBehavior(): ScrollBehavior {
 
 export function NetworksPage() {
   const { push } = useToast();
+  const { refresh } = useData();
   const networks = useNetworks();
   const detailRailRef = useRef<HTMLElement>(null);
   const listRef = useRef<HTMLElement>(null);
@@ -64,7 +65,15 @@ export function NetworksPage() {
             <p className="page-subtitle">子网、地址池与重叠检测</p>
           </div>
         </header>
-        <EmptyState title="暂无网络" description="未读取到 Docker 网络。检查 Docker socket 后重试。" />
+        <EmptyState
+          title="暂无网络"
+          description="未读取到 Docker 网络。"
+          action={
+            <button type="button" className="btn btn-sm" onClick={() => void refresh()}>
+              重新扫描
+            </button>
+          }
+        />
       </div>
     );
   }

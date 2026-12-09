@@ -14,6 +14,7 @@ import {
 import type { PageKey } from "../../types";
 import { useData, useEndpoints, useHostInfo, useNetworks } from "../../data/DataProvider";
 import { dataStatusLabels } from "../../lib/format";
+import { lockBodyScroll } from "../../lib/scrollLock";
 
 const navItems: { key: PageKey; to: string; label: string; icon: typeof LayoutDashboard }[] = [
   { key: "overview", to: "/", label: "总览", icon: LayoutDashboard },
@@ -38,6 +39,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const sidebarRef = useRef<HTMLElement | null>(null);
   const connected = status === "live" || status === "degraded" || status === "stale";
+  const statusTone = status === "live" ? "is-live" : status === "offline" ? "is-mock" : "is-warn";
   const hints: Partial<Record<PageKey, string>> = {
     endpoints: String(endpoints.length),
     networks: String(networks.length),
@@ -46,6 +48,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
   useEffect(() => {
     if (!open) return;
     const previous = document.activeElement as HTMLElement | null;
+    const releaseScroll = lockBodyScroll();
     closeRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -81,6 +84,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
     document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("keydown", onKeyDown);
+      releaseScroll();
       previous?.focus();
     };
   }, [open, onClose]);
@@ -92,6 +96,8 @@ export function Sidebar({ open, onClose }: SidebarProps) {
         id="app-sidebar"
         className={`sidebar ${open ? "is-open" : ""}`}
         aria-label="主导航"
+        role={open ? "dialog" : undefined}
+        aria-modal={open || undefined}
       >
         <div className="brand">
           <div className="brand-mark">
@@ -114,7 +120,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
         </div>
 
         <div className="host-chip">
-          <span className="host-pulse" />
+          <span className={`host-pulse ${statusTone}`} />
           <div>
             <strong>{host.name}</strong>
             <span>
@@ -127,11 +133,10 @@ export function Sidebar({ open, onClose }: SidebarProps) {
                   : "演示数据"}
             </span>
           </div>
-          <span className={`host-tag ${connected ? "" : "is-mock"}`}>{dataStatusLabels[status]}</span>
+          <span className={`host-tag ${statusTone}`}>{dataStatusLabels[status]}</span>
         </div>
 
         <nav className="nav">
-          <div className="nav-caption">导航</div>
           {navItems.map((item) => {
             const Icon = item.icon;
             return (
@@ -151,13 +156,13 @@ export function Sidebar({ open, onClose }: SidebarProps) {
         </nav>
 
         <div className="sidebar-footer">
-          <div className="scan-orb">
+          <div className={`scan-orb ${status === "live" ? "" : "is-idle"}`}>
             <span className="scan-orb-ring" />
             <span className="scan-orb-core" />
           </div>
           <div>
             <strong>扫描引擎</strong>
-            <span>30 秒间隔</span>
+            <span>{status === "live" ? "30 秒间隔" : dataStatusLabels[status]}</span>
           </div>
         </div>
       </aside>

@@ -17,14 +17,19 @@ const pageNames: Record<string, string> = {
 interface TopBarProps {
   onMenu: () => void;
   navOpen: boolean;
+  onActivity: () => void;
 }
 
-export function TopBar({ onMenu, navOpen }: TopBarProps) {
+export function TopBar({ onMenu, navOpen, onActivity }: TopBarProps) {
   const navigate = useNavigate();
   const location = useLocation();
   const pageName = pageNames[location.pathname] ?? "总览";
   const { status, snapshot, scanning, lastUpdated, refresh, error } = useData();
   const [query, setQuery] = useState("");
+  const shortcut =
+    typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent)
+      ? "⌘K"
+      : "Ctrl K";
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
@@ -54,11 +59,13 @@ export function TopBar({ onMenu, navOpen }: TopBarProps) {
           <ChevronRight size={13} />
           <strong>{pageName}</strong>
         </div>
-        <div
-          className="scan-status"
-          role="status"
+        <button
+          type="button"
+          className="scan-status scan-status-button"
           aria-live="polite"
-          title={status === "live" ? undefined : error ?? undefined}
+          aria-haspopup="dialog"
+          title={status === "live" ? "查看运行活动" : error ?? "查看运行活动"}
+          onClick={onActivity}
         >
           <span
             className={`status-dot ${
@@ -70,7 +77,7 @@ export function TopBar({ onMenu, navOpen }: TopBarProps) {
           <span className="mono">
             {snapshot.containers.length} 容器 / {snapshot.endpoints.length} 端点
           </span>
-        </div>
+        </button>
       </div>
 
       <form className="global-search" onSubmit={submit}>
@@ -81,7 +88,7 @@ export function TopBar({ onMenu, navOpen }: TopBarProps) {
           placeholder="搜索容器、IP 或端口"
           aria-label="搜索容器、IP 或端口"
         />
-        <kbd>Ctrl K</kbd>
+        <kbd title="打开命令面板">{shortcut}</kbd>
       </form>
 
       <div className="topbar-right">

@@ -51,10 +51,32 @@ export function FreePortFinder({ endpoints, portCells, udpPorts }: FreePortFinde
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
+  const runSearch = (
+    startValue: string,
+    endValue: string,
+    countValue: string,
+    protocolValue: PortProtocol,
+  ) => {
+    const checked = validate(startValue, endValue, countValue);
+    if (checked.error) {
+      setResults([]);
+      setError("");
+      setNotice("");
+      return;
+    }
+    const used = usedPortsFor(protocolValue, endpoints, portCells, udpPorts);
+    const found = findFreePorts(checked.start, checked.end, checked.count, used);
+    setResults(found);
+    setError(found.length === 0 ? `范围内无空闲 ${protocolValue.toUpperCase()} 端口。` : "");
+    setNotice(
+      found.length > 0 && found.length < checked.count
+        ? `仅找到 ${found.length} 个，少于 ${checked.count} 个。`
+        : "",
+    );
+  };
+
   useEffect(() => {
-    setResults([]);
-    setError("");
-    setNotice("");
+    runSearch(start, end, count, protocol);
   }, [start, end, count, protocol, endpoints, portCells, udpPorts]);
 
   const submit = (event: FormEvent) => {
@@ -66,16 +88,7 @@ export function FreePortFinder({ endpoints, portCells, udpPorts }: FreePortFinde
       setResults([]);
       return;
     }
-
-    const used = usedPortsFor(protocol, endpoints, portCells, udpPorts);
-    const found = findFreePorts(checked.start, checked.end, checked.count, used);
-    setResults(found);
-    setError(found.length === 0 ? `范围内无空闲 ${protocol.toUpperCase()} 端口。` : "");
-    setNotice(
-      found.length > 0 && found.length < checked.count
-        ? `仅找到 ${found.length} 个，少于 ${checked.count} 个。`
-        : "",
-    );
+    runSearch(start, end, count, protocol);
   };
 
   return (
@@ -182,9 +195,7 @@ export function FreePortFinder({ endpoints, portCells, udpPorts }: FreePortFinde
               ))}
             </div>
           </>
-        ) : (
-          <p className="ports-finder-empty">输入范围后查找，结果会显示在这里。</p>
-        )}
+        ) : null}
       </div>
     </HoloCard>
   );

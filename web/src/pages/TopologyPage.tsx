@@ -156,7 +156,6 @@ export function TopologyPage() {
             <span className="topo-legend-swatch topo-legend-endpoint" aria-hidden="true" />
             端点
           </span>
-          <span className="topo-legend-note">悬停高亮 · 点击查看</span>
         </div>
 
         <TopologyGraph

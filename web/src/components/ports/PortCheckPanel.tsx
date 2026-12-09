@@ -59,30 +59,14 @@ export function PortCheckPanel({ endpoints }: PortCheckPanelProps) {
     if (!touched.current && host.ip) setIp(host.ip);
   }, [host.ip]);
 
-  useEffect(() => {
-    window.clearTimeout(timer.current);
-    setScanning(false);
-    setResult(null);
-  }, [endpoints]);
-
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    const portNumber = Number(port);
-    if (!port.trim() || !Number.isInteger(portNumber) || portNumber < 1 || portNumber > 65535) {
-      setError("端口需为 1–65535 的整数。");
-      setResult(null);
-      return;
-    }
-    const targetIp = normalizeIp(ip);
-    const ipError = validateIp(targetIp);
-    if (ipError) {
-      setError(ipError);
-      setResult(null);
-      return;
-    }
-
+  const runCheck = (
+    targetIp: string,
+    portNumber: number,
+    protocolValue: PortProtocol,
+    delay: number,
+  ) => {
     setError("");
     setResult(null);
     setScanning(true);
@@ -93,7 +77,7 @@ export function PortCheckPanel({ endpoints }: PortCheckPanelProps) {
           isActiveHostPortEndpoint(endpoint) &&
           endpoint.source !== "INFERRED" &&
           endpoint.source !== "PROXY_LABEL" &&
-          endpoint.protocol === protocol &&
+          endpoint.protocol === protocolValue &&
           endpoint.port === portNumber,
       );
       const ipv6Target = targetIp.includes(":");
@@ -110,10 +94,50 @@ export function PortCheckPanel({ endpoints }: PortCheckPanelProps) {
         occupied: matches.length > 0,
         matches,
         address: formatHostPort(addressIp, portNumber),
-        protocol,
+        protocol: protocolValue,
       });
       setScanning(false);
-    }, 480);
+    }, delay);
+  };
+
+  useEffect(() => {
+    const portNumber = Number(port);
+    const targetIp = normalizeIp(ip);
+    if (
+      !port.trim() ||
+      !Number.isInteger(portNumber) ||
+      portNumber < 1 ||
+      portNumber > 65535 ||
+      validateIp(targetIp)
+    ) {
+      setResult(null);
+      setScanning(false);
+      setError("");
+      return;
+    }
+    runCheck(targetIp, portNumber, protocol, 320);
+    return () => {
+      window.clearTimeout(timer.current);
+      setScanning(false);
+    };
+  }, [ip, port, protocol, endpoints, host.ip]);
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const portNumber = Number(port);
+    if (!port.trim() || !Number.isInteger(portNumber) || portNumber < 1 || portNumber > 65535) {
+      setError("端口需为 1–65535 的整数。");
+      setResult(null);
+      return;
+    }
+    const targetIp = normalizeIp(ip);
+    const ipError = validateIp(targetIp);
+    if (ipError) {
+      setError(ipError);
+      setResult(null);
+      return;
+    }
+    runCheck(targetIp, portNumber, protocol, 200);
   };
 
   const first = result?.matches[0];
@@ -235,7 +259,6 @@ export function PortCheckPanel({ endpoints }: PortCheckPanelProps) {
                 </>
               ) : (
                 <>
-                  <p className="ports-result-free-text">端点数据中未发现占用。</p>
                   <div className="ports-result-actions">
                     <CopyButton
                       value={`${result.address}/${result.protocol ?? protocol}`}
@@ -247,9 +270,7 @@ export function PortCheckPanel({ endpoints }: PortCheckPanelProps) {
                 </>
               )}
             </div>
-          ) : (
-            <p className="ports-check-empty">输入端口后检查占用。</p>
-          )}
+          ) : null}
         </div>
       </div>
     </HoloCard>

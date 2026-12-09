@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { CornerDownLeft, RefreshCw, Search } from "lucide-react";
 import { useData, useEndpoints, useNetworks } from "../../data/DataProvider";
+import { lockBodyScroll } from "../../lib/scrollLock";
 import { classNames, endpointAddress, endpointStatusLabel } from "../../lib/format";
 import type { Endpoint } from "../../types";
 
@@ -52,6 +53,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   useEffect(() => {
     if (!open) return;
     previousFocus.current = document.activeElement as HTMLElement | null;
+    const releaseScroll = lockBodyScroll();
     setQuery("");
     setIndex(0);
     const timer = window.setTimeout(() => inputRef.current?.focus(), 0);
@@ -90,6 +92,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener("keydown", onKeyDown);
+      releaseScroll();
       previousFocus.current?.focus();
     };
   }, [open, onClose]);

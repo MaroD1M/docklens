@@ -638,38 +638,3 @@
 .topo-zoom-level {
   font-size: 11px;
 }
-
-/* ---------- Light theme readability ---------- */
-
-[data-theme="light"] .topo-node-shape {
-  fill: rgba(255, 255, 255, 0.94);
-  stroke: rgba(31, 65, 90, 0.4);
-}
-
-[data-theme="light"] .topo-node-host .topo-node-shape {
-  fill: rgba(8, 127, 158, 0.1);
-  stroke: rgba(8, 127, 158, 0.5);
-}
-
-[data-theme="light"] .topo-node-network .topo-node-shape {
-  fill: rgba(49, 95, 212, 0.1);
-  stroke: rgba(49, 95, 212, 0.5);
-}
-
-[data-theme="light"] .topo-node-container .topo-node-shape {
-  fill: rgba(10, 111, 86, 0.1);
-  stroke: rgba(10, 111, 86, 0.45);
-}
-
-[data-theme="light"] .topo-node-endpoint .topo-node-shape {
-  fill: rgba(143, 86, 0, 0.1);
-  stroke: rgba(143, 86, 0, 0.45);
-}
-
-[data-theme="light"] .topo-node-label {
-  fill: #0c2233;
-}
-
-[data-theme="light"] .topo-node-sub {
-  fill: #385061;
-}

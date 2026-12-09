@@ -19,17 +19,16 @@ export function PortConflicts({ conflicts, onJump }: PortConflictsProps) {
     >
       <div className="ports-conflicts-head">
         <div>
-          <h2 className="section-title">端口冲突</h2>
-          <p className="section-subtitle">全端口范围扫描，不受矩阵窗口限制</p>
+          <h2 className="section-title" title="全端口范围扫描，不受矩阵窗口限制">
+            端口冲突
+          </h2>
         </div>
         <Badge tone={conflicts.length ? "red" : "green"} dot>
           {conflicts.length ? `${conflicts.length} 处` : "无冲突"}
         </Badge>
       </div>
 
-      {conflicts.length === 0 ? (
-        <p className="ports-conflicts-empty">当前端点数据中未发现端口冲突。</p>
-      ) : (
+      {conflicts.length > 0 && (
         <ul className="ports-conflict-list" aria-label="端口冲突列表">
           {conflicts.map((conflict) => (
             <li key={conflict.key} className="ports-conflict-item">

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 
 interface EmptyStateProps {
   title: string;
-  description: string;
+  description?: string;
   action?: ReactNode;
   compact?: boolean;
 }
@@ -17,7 +17,7 @@ export function EmptyState({ title, description, action, compact = false }: Empt
         <span className="empty-ring empty-ring-2" />
       </div>
       <h3>{title}</h3>
-      <p>{description}</p>
+      {description && <p>{description}</p>}
       {action}
     </div>
   );

@@ -58,9 +58,6 @@ export function PortSummary({
           {data.usedTotal}
           <small>个</small>
         </div>
-        <div className="metric-foot">
-          {data.tcpCount} TCP · {data.udpCount} UDP
-        </div>
       </HoloCard>
 
       <HoloCard className="ports-summary-card" glow="green">
@@ -94,7 +91,9 @@ export function PortSummary({
           {conflicts.length}
           <small>处</small>
         </div>
-        <div className={`metric-foot ${conflicts.length ? "metric-trend-danger" : ""}`}>{conflictText}</div>
+        {conflicts.length > 0 && (
+          <div className="metric-foot metric-trend-danger">{conflictText}</div>
+        )}
       </HoloCard>
     </div>
   );

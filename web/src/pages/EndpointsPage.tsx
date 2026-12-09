@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   CheckCheck,
@@ -106,22 +106,65 @@ function displayStatus(
 export function EndpointsPage() {
   const endpoints = useEndpoints();
   const networks = useNetworks();
-  const { updateEndpointMeta, status } = useData();
-  const [searchParams] = useSearchParams();
-  const queryParam = searchParams.get("q") ?? "";
+  const { updateEndpointMeta, status, refresh } = useData();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const parsePage = (value: string | null): number => {
+    const parsed = Number(value ?? "1");
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : 1;
+  };
+  const [keyword, setKeywordRaw] = useState(() => searchParams.get("q") ?? "");
+  const [scope, setScopeRaw] = useState<ScopeFilter>(() => {
+    const value = searchParams.get("scope") ?? "";
+    return value && value in scopeLabels ? (value as EndpointScope) : "ALL";
+  });
+  const [source, setSourceRaw] = useState<SourceFilter>(() => {
+    const value = searchParams.get("source") ?? "";
+    return value && value in sourceLabels ? (value as EndpointSource) : "ALL";
+  });
+  const [protocol, setProtocolRaw] = useState<ProtocolFilter>(() => {
+    const value = searchParams.get("proto") ?? "";
+    return value === "tcp" || value === "udp" || value === "sctp" ? value : "ALL";
+  });
+  const [showHidden, setShowHiddenRaw] = useState(() => searchParams.get("hidden") === "1");
+  const [sort, setSortRaw] = useState<`${SortKey}:${SortDir}`>(() => {
+    const value = searchParams.get("sort") ?? "";
+    return sortOptions.some((option) => option.value === value)
+      ? (value as `${SortKey}:${SortDir}`)
+      : "service:asc";
+  });
+  const [page, setPage] = useState(() => parsePage(searchParams.get("page")));
+  const lastWrittenQuery = useRef(searchParams.toString());
 
-  const [keyword, setKeyword] = useState(queryParam);
-  const [scope, setScope] = useState<ScopeFilter>("ALL");
-  const [source, setSource] = useState<SourceFilter>("ALL");
-  const [protocol, setProtocol] = useState<ProtocolFilter>("ALL");
-  const [showHidden, setShowHidden] = useState(false);
+  const setKeyword = (value: string) => {
+    setKeywordRaw(value);
+    setPage(1);
+  };
+  const setScope = (value: ScopeFilter) => {
+    setScopeRaw(value);
+    setPage(1);
+  };
+  const setSource = (value: SourceFilter) => {
+    setSourceRaw(value);
+    setPage(1);
+  };
+  const setProtocol = (value: ProtocolFilter) => {
+    setProtocolRaw(value);
+    setPage(1);
+  };
+  const setShowHidden = (value: boolean) => {
+    setShowHiddenRaw(value);
+    setPage(1);
+  };
+  const setSort = (value: `${SortKey}:${SortDir}`) => {
+    setSortRaw(value);
+    setPage(1);
+  };
+
   const [view, setView] = useState<ViewMode>(() =>
     typeof window !== "undefined" && window.matchMedia("(max-width: 720px)").matches ? "cards" : "table",
   );
   const [activeId, setActiveId] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
-  const [sort, setSort] = useState<`${SortKey}:${SortDir}`>("service:asc");
-  const [page, setPage] = useState(1);
   const [exportOpen, setExportOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
 
@@ -131,12 +174,46 @@ export function EndpointsPage() {
   const { push } = useToast();
 
   useEffect(() => {
-    setKeyword(queryParam);
-  }, [queryParam]);
+    const current = searchParams.toString();
+    if (current === lastWrittenQuery.current) return;
+    lastWrittenQuery.current = current;
+    setKeywordRaw(searchParams.get("q") ?? "");
+    setScopeRaw((() => {
+      const value = searchParams.get("scope") ?? "";
+      return value && value in scopeLabels ? (value as EndpointScope) : "ALL";
+    })());
+    setSourceRaw((() => {
+      const value = searchParams.get("source") ?? "";
+      return value && value in sourceLabels ? (value as EndpointSource) : "ALL";
+    })());
+    setProtocolRaw((() => {
+      const value = searchParams.get("proto") ?? "";
+      return value === "tcp" || value === "udp" || value === "sctp" ? value : "ALL";
+    })());
+    setShowHiddenRaw(searchParams.get("hidden") === "1");
+    setSortRaw((() => {
+      const value = searchParams.get("sort") ?? "";
+      return sortOptions.some((option) => option.value === value)
+        ? (value as `${SortKey}:${SortDir}`)
+        : "service:asc";
+    })());
+    setPage(parsePage(searchParams.get("page")));
+  }, [searchParams]);
 
   useEffect(() => {
-    setPage(1);
-  }, [keyword, scope, source, protocol, showHidden, sort]);
+    const next = new URLSearchParams();
+    if (keyword) next.set("q", keyword);
+    if (scope !== "ALL") next.set("scope", scope);
+    if (source !== "ALL") next.set("source", source);
+    if (protocol !== "ALL") next.set("proto", protocol);
+    if (showHidden) next.set("hidden", "1");
+    if (sort !== "service:asc") next.set("sort", sort);
+    if (page > 1) next.set("page", String(page));
+    const query = next.toString();
+    if (query === lastWrittenQuery.current) return;
+    lastWrittenQuery.current = query;
+    setSearchParams(next, { replace: true });
+  }, [keyword, scope, source, protocol, showHidden, sort, page, setSearchParams]);
 
   useEffect(() => {
     if (!exportOpen) return;
@@ -299,11 +376,13 @@ export function EndpointsPage() {
   };
 
   const clearFilters = () => {
-    setKeyword("");
-    setScope("ALL");
-    setSource("ALL");
-    setProtocol("ALL");
-    setShowHidden(false);
+    setKeywordRaw("");
+    setScopeRaw("ALL");
+    setSourceRaw("ALL");
+    setProtocolRaw("ALL");
+    setShowHiddenRaw(false);
+    setSortRaw("service:asc");
+    setPage(1);
   };
 
   const copySelection = async (mode: CopyMode) => {
@@ -386,7 +465,6 @@ export function EndpointsPage() {
 
   const exportTargets = selectedEndpoints.length > 0 ? selectedEndpoints : visibleEndpoints;
   const exportSuffix = selectedEndpoints.length > 0 ? "selected" : "filtered";
-  const filterSummary = activeFilters.join(" · ");
 
   return (
     <div className={classNames("page ep-page", selectedEndpoints.length > 0 && "ep-page-selected")}>
@@ -395,11 +473,11 @@ export function EndpointsPage() {
           <h1 className="page-title">端点</h1>
           <p className="page-subtitle">
             {endpoints.length} 个端点
-            {visibleGroups.length !== visibleEndpoints.length && <> · 合并为 {visibleGroups.length} 行</>}
-            {" · "}显示 {visibleGroups.length} 行
+            {visibleGroups.length !== visibleEndpoints.length
+              ? ` · 合并为 ${visibleGroups.length} 行`
+              : ` · 显示 ${visibleGroups.length} 行`}
             {hiddenCount > 0 && <> · 隐藏 {hiddenCount}</>}
           </p>
-          {filterSummary && <div className="ep-filter-summary">{filterSummary}</div>}
         </div>
         <div className="page-actions">
           <button
@@ -409,7 +487,7 @@ export function EndpointsPage() {
             disabled={exportTargets.length === 0}
             title="复制选中端点，未选中时复制当前结果"
           >
-            <Copy size={14} /> 复制
+            <Copy size={14} /> 复制地址
           </button>
           <div className="ep-export" ref={exportRef}>
             <button
@@ -601,7 +679,7 @@ export function EndpointsPage() {
             type="button"
             className={classNames("chip", showHidden && "is-active")}
             aria-pressed={showHidden}
-            onClick={() => setShowHidden((value) => !value)}
+            onClick={() => setShowHidden(!showHidden)}
           >
             <Eye size={12} /> 显示隐藏
           </button>
@@ -627,12 +705,16 @@ export function EndpointsPage() {
             description={
               endpoints.length === 0
                 ? status === "degraded"
-                  ? "无法读取 Docker 数据，检查 socket 或容器状态后重试。"
-                  : "尚未读取到任何端点，检查容器端口映射后重试。"
-                : "调整搜索条件或清除筛选。"
+                  ? "Docker 数据不可用。"
+                  : "未读取到端点。"
+                : undefined
             }
             action={
-              endpoints.length === 0 ? undefined : (
+              endpoints.length === 0 ? (
+                <button type="button" className="btn btn-sm" onClick={() => void refresh()}>
+                  重新扫描
+                </button>
+              ) : (
                 <button type="button" className="btn btn-sm" onClick={clearFilters}>
                   清除筛选
                 </button>
@@ -645,7 +727,7 @@ export function EndpointsPage() {
           <table className="data-table ep-table">
             <thead>
               <tr>
-                <th className="ep-col-select">
+                <th scope="col" className="ep-col-select">
                   <input
                     ref={selectAllRef}
                     type="checkbox"
@@ -656,15 +738,14 @@ export function EndpointsPage() {
                     title="选择全部筛选结果（所有页）"
                   />
                 </th>
-                <th>状态</th>
-                <th>服务 / 容器</th>
-                <th>来源</th>
-                <th>网络</th>
-                <th>IP</th>
-                <th>端口映射</th>
-                <th>协议</th>
-                <th>地址</th>
-                <th>操作</th>
+                <th scope="col">状态</th>
+                <th scope="col">服务 / 容器</th>
+                <th scope="col">来源</th>
+                <th scope="col">网络</th>
+                <th scope="col">IP</th>
+                <th scope="col">端口映射</th>
+                <th scope="col">地址</th>
+                <th scope="col">操作</th>
               </tr>
             </thead>
             <tbody>
@@ -741,22 +822,22 @@ export function EndpointsPage() {
                       </div>
                     </td>
                     <td>
-                      <span className="port-map">
-                        <strong>{endpoint.port}</strong>
-                        <em>→</em>
-                        <span>
-                          {mappingPort}
-                          {group.protocols.length === 1 ? `/${group.protocols[0]}` : ""}
+                      <div className="ep-port-cell">
+                        <span className="port-map">
+                          <strong>{endpoint.port}</strong>
+                          <em>→</em>
+                          <span>
+                            {mappingPort}
+                            {group.protocols.length === 1 ? `/${group.protocols[0]}` : ""}
+                          </span>
                         </span>
-                      </span>
-                    </td>
-                    <td>
-                      <div className="ep-protocol-cell">
-                        {group.protocols.map((protocol) => (
-                          <Badge key={protocol} tone={protocolTone[protocol]}>
-                            {protocol.toUpperCase()}
-                          </Badge>
-                        ))}
+                        <div className="ep-protocol-cell">
+                          {group.protocols.map((protocol) => (
+                            <Badge key={protocol} tone={protocolTone[protocol]}>
+                              {protocol.toUpperCase()}
+                            </Badge>
+                          ))}
+                        </div>
                       </div>
                     </td>
                     <td>
@@ -771,13 +852,6 @@ export function EndpointsPage() {
                     </td>
                     <td>
                       <div className="row-actions ep-row-actions">
-                        <CopyButton
-                          value={address}
-                          variant="ghost"
-                          iconOnly
-                          title="复制端点"
-                          toast={`已复制 ${address}`}
-                        />
                         {url ? (
                           <a
                             className="icon-btn"

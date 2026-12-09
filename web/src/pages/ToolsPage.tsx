@@ -13,7 +13,6 @@ export function ToolsPage() {
       <header className="page-head">
         <div>
           <h1 className="page-title">工具</h1>
-          <p className="page-subtitle">端口与复制工具</p>
         </div>
       </header>
 

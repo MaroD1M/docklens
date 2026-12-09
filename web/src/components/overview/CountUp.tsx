@@ -15,8 +15,9 @@ export function CountUp({ value, duration = 720, decimals = 0, className }: Coun
     const reduced =
       typeof window.matchMedia === "function" &&
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const motionOff = document.documentElement.dataset.motion === "off";
 
-    if (reduced || duration <= 0) {
+    if (reduced || motionOff || duration <= 0) {
       setDisplay(value);
       return;
     }

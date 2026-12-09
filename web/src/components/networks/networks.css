@@ -444,9 +444,6 @@
   background: rgba(5, 10, 20, 0.24);
 }
 
-[data-theme="light"] .net-ip-pool {
-  background: rgba(240, 247, 252, 0.5);
-}
 
 .net-ip-cell {
   aspect-ratio: 1 / 1;

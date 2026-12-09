@@ -24,7 +24,7 @@ interface ToastContextValue {
 
 const ToastContext = createContext<ToastContextValue>({ push: () => undefined });
 
-const TOAST_DURATION = 2600;
+const TOAST_DURATION = 4200;
 
 export function useToast() {
   return useContext(ToastContext);
@@ -108,7 +108,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="toast-stack" aria-live="polite">
+      <div className="toast-stack" role="status" aria-live="polite" aria-atomic="true">
         {items.map((item) => (
           <ToastCard key={item.id} item={item} onClose={remove} />
         ))}

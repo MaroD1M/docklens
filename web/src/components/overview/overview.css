@@ -1003,57 +1003,65 @@
   font-size: 12.5px;
 }
 
-[data-theme="light"] .ov-radar-ring {
-  stroke: rgba(9, 101, 126, 0.2);
+
+
+
+
+
+
+
+
+
+
+
+
+.ov-timeline-empty {
+  padding: 22px 12px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  list-style: none;
 }
 
-[data-theme="light"] .ov-radar-ring.is-outer {
-  stroke: rgba(9, 101, 126, 0.34);
+.ov-empty-note {
+  margin: 12px 0 0;
+  padding: 18px 12px;
+  border: 1px dashed var(--border-soft);
+  border-radius: var(--radius-control);
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 12.5px;
 }
 
-[data-theme="light"] .ov-radar-axis {
-  stroke: rgba(9, 101, 126, 0.24);
+.ov-protocol-row,
+.ov-bar-row,
+.ov-legend-item {
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 6px;
+  transition: background 0.14s ease, color 0.14s ease;
 }
 
-[data-theme="light"] .ov-radar-axis.is-faint {
-  stroke: rgba(9, 101, 126, 0.12);
+.ov-protocol-row {
+  width: 100%;
+  padding: 4px 6px;
 }
 
-[data-theme="light"] .ov-radar-sweep-line {
-  stroke: rgba(9, 101, 126, 0.7);
-  filter: drop-shadow(0 0 3px rgba(9, 101, 126, 0.35));
+.ov-bar-row {
+  width: 100%;
+  padding: 4px 6px;
 }
 
-[data-theme="light"] .ov-radar-dot {
-  stroke: rgba(255, 255, 255, 0.95);
-  stroke-width: 1.2;
+.ov-legend-item {
+  padding: 3px 6px;
+  font: inherit;
 }
 
-[data-theme="light"] .ov-radar-core-ring {
-  stroke: rgba(9, 101, 126, 0.45);
-}
-
-[data-theme="light"] .ov-radar-core-dot {
-  filter: none;
-}
-
-[data-theme="light"] .ov-legend-dot {
-  box-shadow: none;
-}
-
-[data-theme="light"] .ov-radar-stage {
-  border-radius: 12px;
-  background:
-    radial-gradient(circle at 50% 50%, rgba(15, 118, 150, 0.05), transparent 68%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.42), transparent 70%);
-}
-
-[data-theme="light"] .ov-metric-danger {
-  background:
-    linear-gradient(145deg, rgba(177, 31, 63, 0.055), transparent 55%),
-    var(--bg-elevated);
-}
-
-[data-theme="light"] .ov-attention-item.is-danger {
-  background: rgba(177, 31, 63, 0.045);
+.ov-protocol-row:hover,
+.ov-bar-row:hover,
+.ov-legend-item:hover {
+  background: var(--bg-soft);
+  color: var(--text-primary);
 }

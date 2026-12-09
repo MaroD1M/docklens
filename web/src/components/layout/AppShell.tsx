@@ -3,14 +3,17 @@ import { Outlet } from "react-router-dom";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 import { CommandPalette } from "./CommandPalette";
+import { ActivityDrawer } from "./ActivityDrawer";
 import { ToastProvider } from "../ui/Toast";
 
 export function AppShell() {
   const [navOpen, setNavOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
+  const [activityOpen, setActivityOpen] = useState(false);
   const closeNav = useCallback(() => setNavOpen(false), []);
   const openNav = useCallback(() => setNavOpen(true), []);
   const closeCommand = useCallback(() => setCommandOpen(false), []);
+  const closeActivity = useCallback(() => setActivityOpen(false), []);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -29,13 +32,18 @@ export function AppShell() {
       <div className="app-shell">
         <Sidebar open={navOpen} onClose={closeNav} />
         <div className="main-shell">
-          <TopBar onMenu={openNav} navOpen={navOpen} />
+          <TopBar
+            onMenu={openNav}
+            navOpen={navOpen}
+            onActivity={() => setActivityOpen(true)}
+          />
           <main className="main-content">
             <Outlet />
           </main>
         </div>
       </div>
       <CommandPalette open={commandOpen} onClose={closeCommand} />
+      {activityOpen && <ActivityDrawer onClose={closeActivity} />}
     </ToastProvider>
   );
 }

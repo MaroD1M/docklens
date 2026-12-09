@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { Braces, Code2, FileJson, Link2, ListChecks, Table2, Waypoints } from "lucide-react";
+import { Code2, FileJson, Info, Link2, ListChecks, Table2, Waypoints } from "lucide-react";
 import { useEndpoints } from "../../data/DataProvider";
 import { endpointAddress, endpointUrl, primaryIp, sourceLabels } from "../../lib/format";
 import { Badge } from "../ui/Badge";
@@ -135,9 +135,19 @@ export function BatchCopyCenter() {
       <SectionHeader
         title="批量复制"
         action={
-          <Badge tone="cyan" dot>
-            {endpoints.length} 个端点
-          </Badge>
+          <span className="tools-batch-meta">
+            <Badge tone="cyan" dot>
+              {endpoints.length} 个端点
+            </Badge>
+            <span
+              className="tools-batch-info"
+              role="img"
+              title="已排除隐藏端点；Compose 仅导出已发布映射。"
+              aria-label="已排除隐藏端点；Compose 仅导出已发布映射。"
+            >
+              <Info size={13} />
+            </span>
+          </span>
         }
       />
 
@@ -151,6 +161,7 @@ export function BatchCopyCenter() {
               type="button"
               className="tools-format-select"
               aria-pressed={selectedKey === format.key}
+              title={format.description}
               onClick={() => setSelectedKey(format.key)}
             >
               <span className="tools-format-icon" aria-hidden="true">
@@ -158,15 +169,8 @@ export function BatchCopyCenter() {
               </span>
               <span className="tools-format-copy">
                 <strong>{format.label}</strong>
-                <span>{format.description}</span>
               </span>
             </button>
-            <CopyButton
-              value={format.value}
-              label="复制"
-              variant="chip"
-              toast={`已复制${format.label}`}
-            />
           </div>
         ))}
       </div>
@@ -186,9 +190,6 @@ export function BatchCopyCenter() {
         </pre>
       </div>
 
-      <p className="tools-hint tools-preview-note">
-        <Braces size={12} aria-hidden="true" /> 已排除隐藏端点；Compose 仅导出已发布映射。
-      </p>
     </HoloCard>
   );
 }

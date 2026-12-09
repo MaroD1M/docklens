@@ -1,3 +1,4 @@
+import { useNavigate } from "react-router-dom";
 import type { Endpoint, NetworkInfo } from "../../types";
 import { HoloCard } from "../ui/HoloCard";
 
@@ -17,6 +18,7 @@ const protocolColors: Record<(typeof protocolKeys)[number], string> = {
 const barTones = ["cyan", "blue", "green", "amber", "violet"];
 
 export function DistributionPanel({ endpoints, networks }: DistributionPanelProps) {
+  const navigate = useNavigate();
   const total = endpoints.length;
   const protocols = protocolKeys
     .map((protocol) => ({
@@ -71,6 +73,9 @@ export function DistributionPanel({ endpoints, networks }: DistributionPanelProp
           <span>协议分布</span>
           <span className="mono">{protocols.length} 类</span>
         </div>
+        {protocols.length === 0 ? (
+          <p className="ov-empty-note">暂无端点数据。</p>
+        ) : (
         <div className="ov-ring-row">
           <div
             className="ov-ring"
@@ -87,17 +92,24 @@ export function DistributionPanel({ endpoints, networks }: DistributionPanelProp
           </div>
           <div className="ov-protocol-list">
             {protocols.map((item) => (
-              <div key={item.protocol} className="ov-protocol-row">
+              <button
+                key={item.protocol}
+                type="button"
+                className="ov-protocol-row"
+                title={`查看 ${item.protocol.toUpperCase()} 端点`}
+                onClick={() => navigate(`/endpoints?proto=${item.protocol}`)}
+              >
                 <span className="ov-legend-dot" style={{ background: item.color }} />
                 <span className="ov-protocol-name">{item.protocol.toUpperCase()}</span>
                 <span className="ov-protocol-count mono">{item.count}</span>
                 <span className="ov-protocol-pct mono">
                   {Math.round((item.count / Math.max(total, 1)) * 100)}%
                 </span>
-              </div>
+              </button>
             ))}
           </div>
         </div>
+        )}
       </div>
 
       <div className="ov-dist-block">
@@ -105,9 +117,18 @@ export function DistributionPanel({ endpoints, networks }: DistributionPanelProp
           <span>网络分布</span>
           <span className="mono">Top {networkRows.length}</span>
         </div>
+        {networkRows.length === 0 ? (
+          <p className="ov-empty-note">暂无网络数据。</p>
+        ) : (
         <div className="ov-bar-list">
           {networkRows.map((item) => (
-            <div key={item.name} className="ov-bar-row">
+            <button
+              key={item.name}
+              type="button"
+              className="ov-bar-row"
+              title={`查看 ${item.name} 网络端点`}
+              onClick={() => navigate(`/endpoints?q=${encodeURIComponent(`net:${item.name}`)}`)}
+            >
               <div className="ov-bar-head">
                 <span className="ov-bar-name">
                   {item.name}
@@ -121,9 +142,10 @@ export function DistributionPanel({ endpoints, networks }: DistributionPanelProp
                   style={{ width: `${Math.max(6, (item.count / maxCount) * 100)}%` }}
                 />
               </div>
-            </div>
+            </button>
           ))}
         </div>
+        )}
       </div>
     </HoloCard>
   );

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, ExternalLink, Eye, EyeOff, Star, X } from "lucide-react";
 import type { Endpoint, NetworkInfo } from "../../types";
 import { useContainers } from "../../data/DataProvider";
+import { lockBodyScroll } from "../../lib/scrollLock";
 import { collectGroupAddresses } from "./grouping";
 import {
   accessIpKindLabels,
@@ -79,13 +80,7 @@ export function EndpointDrawer({
     setTab("overview");
   }, [endpoint.id]);
 
-  useEffect(() => {
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = previous;
-    };
-  }, []);
+  useEffect(() => lockBodyScroll(), []);
 
   useEffect(() => {
     const previousFocus = document.activeElement as HTMLElement | null;
@@ -345,35 +340,6 @@ export function EndpointDrawer({
                 </div>
 
                 {endpoint.note && <div className="ep-drawer-note">{endpoint.note}</div>}
-
-                <div className="ep-drawer-actions">
-                  <CopyButton
-                    value={endpointAddress(endpoint)}
-                    variant="solid"
-                    label="复制端点"
-                    toast={`已复制 ${endpointAddress(endpoint)}`}
-                  />
-                  <CopyButton
-                    value={endpointUrl(endpoint)}
-                    variant="ghost"
-                    label="复制 URL"
-                    toast={`已复制 ${endpointUrl(endpoint)}`}
-                  />
-                  {endpointUrl(endpoint) ? (
-                    <a
-                      className="btn"
-                      href={endpointUrl(endpoint)}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      <ExternalLink size={14} /> 打开 URL
-                    </a>
-                  ) : (
-                    <span className="btn is-disabled" aria-disabled="true">
-                      <ExternalLink size={14} /> 无可用地址
-                    </span>
-                  )}
-                </div>
               </div>
             )}
 
@@ -569,6 +535,30 @@ export function EndpointDrawer({
 
 
           </div>
+        </div>
+        <div className="ep-drawer-footer">
+          <CopyButton
+            value={endpointAddress(endpoint)}
+            variant="solid"
+            label="复制端点"
+            toast={`已复制 ${endpointAddress(endpoint)}`}
+          />
+          <CopyButton
+            value={endpointUrl(endpoint)}
+            variant="ghost"
+            label="复制 URL"
+            toast={`已复制 ${endpointUrl(endpoint)}`}
+          />
+          {endpointUrl(endpoint) && (
+            <a
+              className="btn"
+              href={endpointUrl(endpoint)}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <ExternalLink size={14} /> 打开
+            </a>
+          )}
         </div>
       </aside>
     </>

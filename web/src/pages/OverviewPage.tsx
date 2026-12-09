@@ -27,10 +27,10 @@ import { HoloCard } from "../components/ui/HoloCard";
 import { SectionHeader } from "../components/ui/SectionHeader";
 import { StatusDot } from "../components/ui/StatusDot";
 import { useToast } from "../components/ui/Toast";
-import { useData, useEndpoints, useHostInfo, useNetworks, useOverview } from "../data/DataProvider";
+import { useContainers, useData, useEndpoints, useHostInfo, useNetworks, useOverview } from "../data/DataProvider";
 import { groupEndpoints } from "../components/endpoint/grouping";
 import { findPortConflicts } from "../lib/conflicts";
-import { dataStatusLabels, endpointStatusLabel } from "../lib/format";
+import { endpointStatusLabel } from "../lib/format";
 import {
   endpointAddress,
   endpointUrl,
@@ -86,7 +86,8 @@ export function OverviewPage() {
   const overview = useOverview();
   const endpoints = useEndpoints();
   const networks = useNetworks();
-  const { refresh, status } = useData();
+  const containers = useContainers();
+  const { refresh } = useData();
   const { push } = useToast();
   const [refreshing, setRefreshing] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -175,7 +176,7 @@ export function OverviewPage() {
       label: "容器",
       value: stats.containers,
       icon: Boxes,
-      foot: `${stats.containers} 个已登记`,
+      foot: `${containers.filter((container) => container.state === "running").length} 运行中`,
       to: "/endpoints",
     },
     {
@@ -191,7 +192,7 @@ export function OverviewPage() {
       label: "网络",
       value: stats.networks,
       icon: Network,
-      foot: `${networks.length} 个网络在册`,
+      foot: networks.length > 0 ? `${new Set(networks.map((network) => network.driver)).size} 种驱动` : "未读取网络",
       to: "/networks",
     },
     {
@@ -201,9 +202,9 @@ export function OverviewPage() {
       icon: TriangleAlert,
       foot: portConflict ? `${portConflict.port}/${portConflict.protocol} 待处理` : "无端口冲突",
       to: "/ports",
-      tone: "danger",
-      glow: "danger",
-      cardClass: "ov-metric-danger",
+      tone: portConflicts.length > 0 ? "danger" : undefined,
+      glow: portConflicts.length > 0 ? "danger" : "none",
+      cardClass: portConflicts.length > 0 ? "ov-metric-danger" : "",
     },
     {
       key: "newToday",
@@ -212,7 +213,7 @@ export function OverviewPage() {
       icon: PlusCircle,
       foot: latestAdded ? `最近发现 ${latestAdded.at}` : "今日新发现",
       to: "/endpoints",
-      tone: "up",
+      tone: stats.newToday > 0 ? "up" : undefined,
     },
     {
       key: "ipChanges",
@@ -221,9 +222,9 @@ export function OverviewPage() {
       icon: ArrowLeftRight,
       foot: ipChange ? ipChange.title : "24 小时内",
       to: "/networks",
-      tone: "warn",
-      glow: "amber",
-      cardClass: "ov-metric-warn",
+      tone: stats.ipChanges > 0 ? "warn" : undefined,
+      glow: stats.ipChanges > 0 ? "amber" : "none",
+      cardClass: stats.ipChanges > 0 ? "ov-metric-warn" : "",
     },
   ];
 
@@ -415,10 +416,9 @@ export function OverviewPage() {
               <EmptyState
                 compact
                 title="暂无收藏端点"
-                description="在端点页收藏后显示。"
                 action={
                   <Link className="btn btn-sm" to="/endpoints">
-                    端点页
+                    去收藏端点
                   </Link>
                 }
               />
@@ -429,12 +429,16 @@ export function OverviewPage() {
         <section className="ov-section">
           <SectionHeader
             title="待处理"
-            action={<Badge tone="amber">{attentionItems.length} 项</Badge>}
+            action={
+              <Badge tone={attentionItems.length > 0 ? "amber" : "muted"}>
+                {attentionItems.length} 项
+              </Badge>
+            }
           />
           <HoloCard className="ov-attention-card">
             <div className="ov-attention-list">
               {attentionItems.length === 0 && (
-                <p className="ov-attention-empty">当前没有需要处理的问题。</p>
+                <p className="ov-attention-empty">无待处理项</p>
               )}
               {attentionItems.map((item) => {
                 const Icon = item.icon;
@@ -469,21 +473,12 @@ export function OverviewPage() {
       </div>
 
       <section className="ov-section">
-        <SectionHeader
-          title="最近变化"
-          action={
-            <span className="scan-hint" title={`数据状态：${dataStatusLabels[status]}`}>
-              <span
-                className={`status-dot ${
-                  status === "live" ? "status-running status-pulse" : "status-stale"
-                }`}
-              />
-              {dataStatusLabels[status]}
-            </span>
-          }
-        />
+        <SectionHeader title="最近变化" />
         <HoloCard className="ov-timeline-card">
           <ol className="ov-timeline" aria-label="最近变化">
+            {recentEvents.length === 0 && (
+              <li className="ov-timeline-empty">暂无变化。</li>
+            )}
             {recentEvents.map((event) => {
               const Icon = eventIcons[event.type];
               return (

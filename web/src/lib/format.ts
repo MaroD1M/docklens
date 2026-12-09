@@ -59,10 +59,20 @@ export function isWildcardIp(value: string): boolean {
   return value === "0.0.0.0" || value === "::" || value === "";
 }
 
+function ipFamily(value: string): 4 | 6 {
+  return value.includes(":") ? 6 : 4;
+}
+
 export function primaryIp(endpoint: Endpoint): string {
-  const preferred = endpoint.accessIps?.find((item) => item.preferred);
-  if (preferred) return preferred.ip;
-  if (endpoint.accessIps?.length) return endpoint.accessIps[0].ip;
+  const usable = (endpoint.accessIps ?? []).filter(
+    (item) => item.ip && !isWildcardIp(item.ip),
+  );
+  const pick = (family: 4 | 6): string => {
+    const matches = usable.filter((item) => ipFamily(item.ip) === family);
+    return matches.find((item) => item.preferred)?.ip ?? matches[0]?.ip ?? "";
+  };
+  const accessIp = pick(4) || pick(6);
+  if (accessIp) return accessIp;
   if (!isWildcardIp(endpoint.ip)) return endpoint.ip;
   return "";
 }

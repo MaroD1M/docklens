@@ -56,7 +56,13 @@ export function collectGroupAddresses(endpoints: Endpoint[]): AccessIp[] {
       addresses.push({ ip: endpoint.ip, kind: "other" });
     }
   }
-  return addresses;
+  return addresses.sort((a, b) => {
+    const family = (value: string) => (value.includes(":") ? 6 : 4);
+    const byFamily = family(a.ip) - family(b.ip);
+    if (byFamily !== 0) return byFamily;
+    if (Boolean(a.preferred) !== Boolean(b.preferred)) return a.preferred ? -1 : 1;
+    return 0;
+  });
 }
 
 export function groupEndpoints(endpoints: Endpoint[]): EndpointGroup[] {

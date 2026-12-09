@@ -163,9 +163,6 @@
   background: rgba(7, 16, 31, 0.4);
 }
 
-[data-theme="light"] .tools-result-row {
-  background: rgba(255, 255, 255, 0.55);
-}
 
 .tools-result-row > div {
   flex: 1;
@@ -318,9 +315,6 @@
   overflow: hidden;
 }
 
-[data-theme="light"] .tools-preview {
-  background: rgba(240, 247, 252, 0.7);
-}
 
 .tools-preview-head {
   display: flex;
@@ -552,4 +546,17 @@
 
 .tools-error {
   font-size: 11.5px;
+}
+
+.tools-batch-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tools-batch-info {
+  display: grid;
+  place-items: center;
+  color: var(--text-muted);
+  cursor: help;
 }

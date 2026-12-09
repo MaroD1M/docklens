@@ -1,13 +1,10 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Download,
   ExternalLink,
   FolderOpen,
-  Moon,
   Save,
   ShieldCheck,
-  Sun,
-  Upload,
 } from "lucide-react";
 import { Badge } from "../components/ui/Badge";
 import { CopyButton } from "../components/ui/CopyButton";
@@ -15,11 +12,9 @@ import { HoloCard } from "../components/ui/HoloCard";
 import { SectionHeader } from "../components/ui/SectionHeader";
 import { useToast } from "../components/ui/Toast";
 import { downloadText } from "../lib/export";
-import { applyTheme } from "../lib/theme";
 import packageJson from "../../package.json";
 import "../components/settings/settings.css";
 
-type Theme = "dark" | "light";
 type TableDensity = "comfortable" | "compact";
 
 interface RuntimeInfo {
@@ -31,7 +26,6 @@ interface RuntimeInfo {
 }
 
 interface Settings {
-  theme: Theme;
   animations: boolean;
   density: TableDensity;
 }
@@ -39,14 +33,12 @@ interface Settings {
 const STORAGE_KEY = "docklens.settings.v1";
 
 const defaultSettings: Settings = {
-  theme: "dark",
   animations: true,
   density: "comfortable",
 };
 
 function normalizeSettings(data: Record<string, unknown>): Settings {
   return {
-    theme: data.theme === "light" ? "light" : "dark",
     animations: data.animations !== false,
     density: data.density === "compact" ? "compact" : "comfortable",
   };
@@ -110,11 +102,8 @@ interface SecurityRowProps {
 
 function SecurityRow({ title, description, badge, tone = "green" }: SecurityRowProps) {
   return (
-    <div className="settings-security-row">
-      <div>
-        <strong>{title}</strong>
-        <span>{description}</span>
-      </div>
+    <div className="settings-security-row" title={description}>
+      <strong>{title}</strong>
       <Badge tone={tone} dot>
         {badge}
       </Badge>
@@ -147,6 +136,7 @@ export function SettingsPage() {
     containers: "—",
   });
   const { push } = useToast();
+  const touched = useRef(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -179,19 +169,24 @@ export function SettingsPage() {
 
   useEffect(() => {
     let cancelled = false;
+    let raw: string | null = null;
+    try {
+      raw = window.localStorage.getItem(STORAGE_KEY);
+    } catch {
+      raw = null;
+    }
+    if (raw) return;
     const load = async () => {
       try {
         const response = await fetch("/api/v1/settings", { headers: { Accept: "application/json" } });
         if (!response.ok) return;
         const data = (await response.json()) as Record<string, unknown> | null;
-        if (cancelled || !data || typeof data !== "object" || Array.isArray(data)) return;
+        if (cancelled || touched.current || !data || typeof data !== "object" || Array.isArray(data)) return;
         const base = loadSettings();
-        const hasTheme = "theme" in data;
         const hasAnimations = "animations" in data;
         const hasDensity = "density" in data;
-        if (!hasTheme && !hasAnimations && !hasDensity) return;
+        if (!hasAnimations && !hasDensity) return;
         const next: Settings = {
-          theme: hasTheme ? (data.theme === "light" ? "light" : "dark") : base.theme,
           animations: hasAnimations ? data.animations !== false : base.animations,
           density: hasDensity ? (data.density === "compact" ? "compact" : "comfortable") : base.density,
         };
@@ -209,14 +204,14 @@ export function SettingsPage() {
 
   useEffect(() => {
     const root = document.documentElement;
-    applyTheme(settings.theme);
     root.dataset.motion = settings.animations ? "on" : "off";
     root.dataset.density = settings.density;
-  }, [settings.theme, settings.animations, settings.density]);
+  }, [settings.animations, settings.density]);
 
   const dirty = JSON.stringify(settings) !== JSON.stringify(saved);
 
   function update<K extends keyof Settings>(key: K, value: Settings[K]) {
+    touched.current = true;
     setSettings((current) => ({ ...current, [key]: value }));
   }
 
@@ -259,7 +254,11 @@ export function SettingsPage() {
           <p className="page-subtitle">本地偏好与运行状态</p>
         </div>
         <div className="page-actions">
-          {dirty && <span className="settings-dirty">有未保存的更改</span>}
+          {dirty && (
+            <span className="settings-dirty" role="status" aria-live="polite">
+              有未保存的更改
+            </span>
+          )}
           <button type="button" className="btn btn-primary" onClick={handleSave}>
             <Save size={14} />
             保存设置
@@ -269,45 +268,10 @@ export function SettingsPage() {
 
       <div className="settings-grid">
         <HoloCard className="settings-section">
-          <SectionHeader title="外观" />
-
-          <div className="settings-subblock">
-            <div className="settings-label">主题</div>
-            <div className="settings-theme-grid" role="group" aria-label="主题">
-              <button
-                type="button"
-                className={`settings-theme ${settings.theme === "dark" ? "is-active" : ""}`}
-                aria-pressed={settings.theme === "dark"}
-                onClick={() => update("theme", "dark")}
-              >
-                <span className="settings-theme-preview settings-theme-preview-dark">
-                  <Moon size={18} />
-                </span>
-                <span>
-                  <strong>深色</strong>
-                  <small>默认</small>
-                </span>
-              </button>
-              <button
-                type="button"
-                className={`settings-theme ${settings.theme === "light" ? "is-active" : ""}`}
-                aria-pressed={settings.theme === "light"}
-                onClick={() => update("theme", "light")}
-              >
-                <span className="settings-theme-preview settings-theme-preview-light">
-                  <Sun size={18} />
-                </span>
-                <span>
-                  <strong>浅色</strong>
-                  <small>低饱和</small>
-                </span>
-              </button>
-            </div>
-          </div>
+          <SectionHeader title="显示与动效" />
 
           <ToggleRow
             title="界面动效"
-            description="页面与图谱动效"
             checked={settings.animations}
             onChange={(value) => update("animations", value)}
           />
@@ -370,30 +334,14 @@ export function SettingsPage() {
 
           <div className="settings-action-list">
             <div className="settings-action-row">
-              <div>
-                <strong>导出设置 JSON</strong>
-                <span>外观设置</span>
-              </div>
+              <strong>导出设置 JSON</strong>
               <button type="button" className="btn" onClick={handleExport}>
                 <Download size={14} />
                 导出
               </button>
             </div>
             <div className="settings-action-row">
-              <div>
-                <strong>导入设置</strong>
-                <span>暂未开放</span>
-              </div>
-              <button type="button" className="btn" disabled>
-                <Upload size={14} />
-                导入
-              </button>
-            </div>
-            <div className="settings-action-row">
-              <div>
-                <strong>数据目录</strong>
-                <span>设置与元数据</span>
-              </div>
+              <strong>数据目录</strong>
               <div className="settings-dir">
                 <FolderOpen size={13} />
                 <code className="mono">/data</code>
@@ -416,7 +364,7 @@ export function SettingsPage() {
 
           <div className="settings-about-foot">
             <ShieldCheck size={14} />
-            <span>无外部数据库、遥测或外部请求</span>
+            <span>本地运行</span>
             <a
               className="settings-about-source"
               href="https://github.com/MaroD1M/docklens"

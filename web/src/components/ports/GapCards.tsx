@@ -25,16 +25,11 @@ export function GapCards({ endpoints, portCells, udpPorts, range, protocol }: Ga
       <div className="ports-gaps-head">
         <div>
           <h2 className="section-title">空闲端口段</h2>
-          <p className="section-subtitle">
-            {range.start}–{range.end} · {protocol.toUpperCase()}
-          </p>
         </div>
         <span className="ports-gaps-count">{ranges.length ? `${ranges.length} 段` : "无空闲段"}</span>
       </div>
 
-      {ranges.length === 0 ? (
-        <p className="ports-gaps-empty">当前段无空闲端口。</p>
-      ) : (
+      {ranges.length > 0 && (
         <div className="ports-gaps-grid">
           {ranges.map((gap) => (
             <div key={`${gap.start}-${gap.end}`} className="ports-gap-card">
