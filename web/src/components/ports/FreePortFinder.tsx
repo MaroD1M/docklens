@@ -1,15 +1,10 @@
-import { useEffect, useState, type FormEvent } from "react";
-import type { Endpoint, PortCell } from "../../types";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useData } from "../../data/DataProvider";
+import { findFreePorts } from "../../lib/api";
 import { CopyButton } from "../ui/CopyButton";
 import { HoloCard } from "../ui/HoloCard";
 import { SectionHeader } from "../ui/SectionHeader";
-import { findFreePorts, usedPortsFor, type PortProtocol } from "./portUtils";
-
-interface FreePortFinderProps {
-  endpoints: Endpoint[];
-  portCells: PortCell[];
-  udpPorts: PortCell[];
-}
+import type { PortProtocol } from "./portUtils";
 
 interface ValidationResult {
   start: number;
@@ -35,14 +30,15 @@ function validate(startValue: string, endValue: string, countValue: string): Val
   if (start > end) {
     return { start, end, count, error: "起始不能大于结束。" };
   }
-  const maxCount = Math.min(end - start + 1, 64);
+  const maxCount = Math.min(end - start + 1, 50);
   if (count < 1 || count > maxCount) {
     return { start, end, count, error: `数量 1–${maxCount}。` };
   }
   return { start, end, count };
 }
 
-export function FreePortFinder({ endpoints, portCells, udpPorts }: FreePortFinderProps) {
+export function FreePortFinder() {
+  const { lastUpdated } = useData();
   const [start, setStart] = useState("1024");
   const [end, setEnd] = useState("2048");
   const [count, setCount] = useState("5");
@@ -50,8 +46,18 @@ export function FreePortFinder({ endpoints, portCells, udpPorts }: FreePortFinde
   const [results, setResults] = useState<number[]>([]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const requestId = useRef(0);
+  const autoTimer = useRef<number | undefined>(undefined);
 
-  const runSearch = (
+  useEffect(
+    () => () => {
+      requestId.current += 1;
+      window.clearTimeout(autoTimer.current);
+    },
+    [],
+  );
+
+  const runSearch = async (
     startValue: string,
     endValue: string,
     countValue: string,
@@ -64,20 +70,45 @@ export function FreePortFinder({ endpoints, portCells, udpPorts }: FreePortFinde
       setNotice("");
       return;
     }
-    const used = usedPortsFor(protocolValue, endpoints, portCells, udpPorts);
-    const found = findFreePorts(checked.start, checked.end, checked.count, used);
-    setResults(found);
-    setError(found.length === 0 ? `范围内无空闲 ${protocolValue.toUpperCase()} 端口。` : "");
-    setNotice(
-      found.length > 0 && found.length < checked.count
-        ? `仅找到 ${found.length} 个，少于 ${checked.count} 个。`
-        : "",
-    );
+    const id = requestId.current + 1;
+    requestId.current = id;
+    try {
+      const data = await findFreePorts({
+        from: checked.start,
+        to: checked.end,
+        count: checked.count,
+        protocol: protocolValue,
+      });
+      if (id !== requestId.current) return;
+      setResults(data.ports);
+      setError(data.ports.length === 0 ? `范围内无空闲 ${protocolValue.toUpperCase()} 端口。` : "");
+      setNotice(
+        data.ports.length > 0 && data.ports.length < checked.count
+          ? `仅找到 ${data.ports.length} 个，少于 ${checked.count} 个。`
+          : "",
+      );
+    } catch (requestError) {
+      if (id !== requestId.current) return;
+      setResults([]);
+      setNotice("");
+      setError(requestError instanceof Error ? requestError.message : "查找失败");
+    }
   };
 
   useEffect(() => {
-    runSearch(start, end, count, protocol);
-  }, [start, end, count, protocol, endpoints, portCells, udpPorts]);
+    const checked = validate(start, end, count);
+    window.clearTimeout(autoTimer.current);
+    if (checked.error) {
+      setResults([]);
+      setError("");
+      setNotice("");
+      return;
+    }
+    autoTimer.current = window.setTimeout(() => {
+      void runSearch(start, end, count, protocol);
+    }, 250);
+    return () => window.clearTimeout(autoTimer.current);
+  }, [start, end, count, protocol, lastUpdated]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -88,7 +119,7 @@ export function FreePortFinder({ endpoints, portCells, udpPorts }: FreePortFinde
       setResults([]);
       return;
     }
-    runSearch(start, end, count, protocol);
+    void runSearch(start, end, count, protocol);
   };
 
   return (

@@ -161,6 +161,7 @@ export function BatchCopyCenter() {
               type="button"
               className="tools-format-select"
               aria-pressed={selectedKey === format.key}
+              aria-label={`${format.label}：${format.description}`}
               title={format.description}
               onClick={() => setSelectedKey(format.key)}
             >

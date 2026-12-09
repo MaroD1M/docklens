@@ -118,7 +118,16 @@ function matchToken(endpoint: Endpoint, token: string, hidden: boolean): boolean
     }
   }
 
-  const haystack = [endpoint.service, endpoint.container, endpoint.image, ...endpoint.tags]
+  const haystack = [
+    endpoint.service,
+    endpoint.container,
+    endpoint.image,
+    endpoint.network,
+    endpoint.networkId ?? "",
+    String(endpoint.port),
+    ...endpointIps(endpoint),
+    ...endpoint.tags,
+  ]
     .join(" ")
     .toLowerCase();
   return haystack.includes(token);

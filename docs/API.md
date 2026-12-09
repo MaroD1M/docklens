@@ -128,6 +128,8 @@ Docker 不可用时该接口仍返回 HTTP `200`，不会切换为错误状态�
 
 快照响应中的数组字段（`containers`、`networks`、`endpoints`、`ipPools`、`warnings`、`recent`）始终为 JSON 数组；没有数据时返回 `[]`，不会为 `null`。
 
+响应带 `ETag` 和 `Cache-Control: no-cache`。客户端可用 `If-None-Match` 请求；数据未变化时返回 `304 Not Modified`，避免重复传输完整快照。
+
 ## 端点
 
 ### GET /api/v1/endpoints

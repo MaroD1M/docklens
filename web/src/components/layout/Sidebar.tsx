@@ -14,6 +14,7 @@ import {
 import type { PageKey } from "../../types";
 import { useData, useEndpoints, useHostInfo, useNetworks } from "../../data/DataProvider";
 import { dataStatusLabels } from "../../lib/format";
+import { isTopOverlay, pushOverlay } from "../../lib/overlayStack";
 import { lockBodyScroll } from "../../lib/scrollLock";
 
 const navItems: { key: PageKey; to: string; label: string; icon: typeof LayoutDashboard }[] = [
@@ -48,9 +49,11 @@ export function Sidebar({ open, onClose }: SidebarProps) {
   useEffect(() => {
     if (!open) return;
     const previous = document.activeElement as HTMLElement | null;
+    const releaseOverlay = pushOverlay("mobile-sidebar");
     const releaseScroll = lockBodyScroll();
     closeRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
+      if (!isTopOverlay("mobile-sidebar")) return;
       if (event.key === "Escape") {
         event.preventDefault();
         onClose();
@@ -84,6 +87,7 @@ export function Sidebar({ open, onClose }: SidebarProps) {
     document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("keydown", onKeyDown);
+      releaseOverlay();
       releaseScroll();
       previous?.focus();
     };

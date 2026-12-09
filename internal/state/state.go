@@ -2,6 +2,7 @@ package state
 
 import (
 	"fmt"
+	"reflect"
 	"sort"
 	"sync"
 	"time"
@@ -36,6 +37,7 @@ type State struct {
 	lastScan      time.Time
 	lastError     string
 	scanning      bool
+	version       uint64
 }
 
 func New(st *store.Store) *State {
@@ -52,6 +54,7 @@ func New(st *store.Store) *State {
 		ipByKey:   make(map[string]string),
 		today:     time.Now().Format("2006-01-02"),
 		subs:      make(map[chan SSEEvent]struct{}),
+		version:   1,
 	}
 }
 
@@ -171,6 +174,15 @@ func (s *State) Update(snapshot *model.Snapshot) {
 		s.firstScanDone = true
 	}
 
+	if s.snapshot == nil ||
+		!reflect.DeepEqual(s.snapshot.Host, snapshot.Host) ||
+		!reflect.DeepEqual(s.snapshot.Containers, snapshot.Containers) ||
+		!reflect.DeepEqual(s.snapshot.Networks, snapshot.Networks) ||
+		!reflect.DeepEqual(s.snapshot.Endpoints, snapshot.Endpoints) ||
+		!reflect.DeepEqual(s.snapshot.IPPools, snapshot.IPPools) ||
+		!reflect.DeepEqual(s.snapshot.Warnings, snapshot.Warnings) {
+		s.version++
+	}
 	s.snapshot = snapshot
 	s.lastScan = now
 	s.appendEvents(newEvents)
@@ -227,6 +239,12 @@ func (s *State) overviewLocked() model.Overview {
 	}
 }
 
+func (s *State) Version() uint64 {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.version
+}
+
 func (s *State) SnapshotCopy() model.Snapshot {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
@@ -274,6 +292,7 @@ func (s *State) UpdateMeta(id string, patch MetaPatch) (model.Endpoint, bool) {
 		break
 	}
 	if found {
+		s.version++
 		key := endpointKey(updated)
 		existing, ok := s.store.MetadataOK(key)
 		if !ok {

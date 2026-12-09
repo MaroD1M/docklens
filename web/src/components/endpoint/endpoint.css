@@ -1099,3 +1099,13 @@
   flex: 1;
   justify-content: center;
 }
+
+@media (max-width: 720px) {
+  .ep-bulk-bar {
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .ep-drawer-footer {
+    padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+}

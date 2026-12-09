@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { CornerDownLeft, RefreshCw, Search } from "lucide-react";
 import { useData, useEndpoints, useNetworks } from "../../data/DataProvider";
+import { isTopOverlay, pushOverlay } from "../../lib/overlayStack";
 import { lockBodyScroll } from "../../lib/scrollLock";
 import { classNames, endpointAddress, endpointStatusLabel } from "../../lib/format";
 import type { Endpoint } from "../../types";
@@ -53,11 +54,13 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
   useEffect(() => {
     if (!open) return;
     previousFocus.current = document.activeElement as HTMLElement | null;
+    const releaseOverlay = pushOverlay("command-palette");
     const releaseScroll = lockBodyScroll();
     setQuery("");
     setIndex(0);
     const timer = window.setTimeout(() => inputRef.current?.focus(), 0);
     const onKeyDown = (event: KeyboardEvent) => {
+      if (!isTopOverlay("command-palette")) return;
       if (event.key === "Escape") {
         event.preventDefault();
         onClose();
@@ -92,6 +95,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
     return () => {
       window.clearTimeout(timer);
       document.removeEventListener("keydown", onKeyDown);
+      releaseOverlay();
       releaseScroll();
       previousFocus.current?.focus();
     };
@@ -155,6 +159,12 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
       .sort((a, b) => score(a) - score(b))
       .slice(0, 20);
   }, [query, endpoints, networks.length, navigate, refresh]);
+
+  useEffect(() => {
+    if (!open) return;
+    const active = paletteRef.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+    active?.scrollIntoView({ block: "nearest" });
+  }, [index, items.length, open]);
 
   if (!open) return null;
 

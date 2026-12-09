@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, ExternalLink, Eye, EyeOff, Star, X } from "lucide-react";
 import type { Endpoint, NetworkInfo } from "../../types";
 import { useContainers } from "../../data/DataProvider";
+import { isTopOverlay, pushOverlay } from "../../lib/overlayStack";
 import { lockBodyScroll } from "../../lib/scrollLock";
 import { collectGroupAddresses } from "./grouping";
 import {
@@ -90,7 +91,9 @@ export function EndpointDrawer({
   }, []);
 
   useEffect(() => {
+    const releaseOverlay = pushOverlay("endpoint-drawer");
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (!isTopOverlay("endpoint-drawer")) return;
       if (event.key === "Escape") {
         event.preventDefault();
         onClose();
@@ -122,7 +125,10 @@ export function EndpointDrawer({
       }
     };
     document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      releaseOverlay();
+    };
   }, [onClose]);
 
   useEffect(() => {

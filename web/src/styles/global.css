@@ -2103,3 +2103,46 @@ a {
   align-items: center;
   gap: 5px;
 }
+
+.cmdk-input-row:focus-within {
+  box-shadow: inset 0 0 0 1px var(--border-active);
+}
+
+.activity-alert span,
+.activity-event span {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+@media (max-width: 720px) {
+  .activity-drawer {
+    width: 100vw;
+    max-width: 100vw;
+    border-left: 0;
+  }
+}
+
+@media (pointer: coarse) {
+  .icon-btn {
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .btn,
+  .btn-sm,
+  .chip,
+  .copy-btn {
+    min-height: 38px;
+  }
+
+  .segmented {
+    min-height: 34px;
+  }
+
+  .settings-switch {
+    min-width: 44px;
+    min-height: 28px;
+  }
+}

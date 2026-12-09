@@ -1,17 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import type { Endpoint } from "../../types";
-import { useHostInfo } from "../../data/DataProvider";
+import { useData, useHostInfo } from "../../data/DataProvider";
+import { checkPort } from "../../lib/api";
 import { sourceLabels, statusLabels } from "../../lib/format";
-import { isActiveHostPortEndpoint } from "../../lib/conflicts";
 import { Badge } from "../ui/Badge";
 import { CopyButton } from "../ui/CopyButton";
 import { HoloCard } from "../ui/HoloCard";
 import { SectionHeader } from "../ui/SectionHeader";
 import { formatHostPort, type PortProtocol } from "./portUtils";
-
-interface PortCheckPanelProps {
-  endpoints: Endpoint[];
-}
 
 interface CheckResult {
   occupied: boolean;
@@ -29,9 +25,12 @@ function validateIp(value: string): string | null {
   const normalized = normalizeIp(value);
   if (normalized === ":" || normalized === "") return "IP 格式不正确（IPv4/IPv6）。";
   if (normalized.includes(":")) {
-    return /^[0-9a-fA-F:]+$/.test(normalized) && /[0-9a-fA-F]/.test(normalized)
-      ? null
-      : "IP 格式不正确（IPv4/IPv6）。";
+    try {
+      new URL(`http://[${normalized}]`);
+      return null;
+    } catch {
+      return "IP 格式不正确（IPv4/IPv6）。";
+    }
   }
   const parts = normalized.split(".");
   if (parts.length !== 4 || parts.some((part) => !/^\d{1,3}$/.test(part) || Number(part) > 255)) {
@@ -40,67 +39,92 @@ function validateIp(value: string): string | null {
   return null;
 }
 
-function endpointIps(endpoint: Endpoint): string[] {
-  return [endpoint.ip, ...(endpoint.accessIps?.map((item) => item.ip) ?? [])];
-}
-
-export function PortCheckPanel({ endpoints }: PortCheckPanelProps) {
+export function PortCheckPanel() {
   const host = useHostInfo();
+  const { lastUpdated } = useData();
   const [ip, setIp] = useState(() => host.ip);
   const [port, setPort] = useState("8080");
   const [protocol, setProtocol] = useState<PortProtocol>("tcp");
   const [scanning, setScanning] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<CheckResult | null>(null);
-  const timer = useRef<number | undefined>(undefined);
+  const requestId = useRef(0);
+  const autoTimer = useRef<number | undefined>(undefined);
   const touched = useRef(false);
 
   useEffect(() => {
     if (!touched.current && host.ip) setIp(host.ip);
   }, [host.ip]);
 
-  useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(
+    () => () => {
+      requestId.current += 1;
+      window.clearTimeout(autoTimer.current);
+    },
+    [],
+  );
 
-  const runCheck = (
+  const runCheck = async (
     targetIp: string,
     portNumber: number,
     protocolValue: PortProtocol,
     delay: number,
+    showScanning: boolean,
   ) => {
-    setError("");
-    setResult(null);
-    setScanning(true);
-    window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => {
-      const portMatches = endpoints.filter(
-        (endpoint) =>
-          isActiveHostPortEndpoint(endpoint) &&
-          endpoint.source !== "INFERRED" &&
-          endpoint.source !== "PROXY_LABEL" &&
-          endpoint.protocol === protocolValue &&
-          endpoint.port === portNumber,
-      );
-      const ipv6Target = targetIp.includes(":");
-      const matches = targetIp
-        ? portMatches.filter(
-            (endpoint) =>
-              endpointIps(endpoint).includes(targetIp) ||
-              (endpoint.ip === "0.0.0.0" && !ipv6Target) ||
-              (endpoint.ip === "::" && ipv6Target),
-          )
-        : portMatches;
-      const addressIp = targetIp || host.ip || "0.0.0.0";
+    const id = requestId.current + 1;
+    requestId.current = id;
+    if (showScanning) {
+      setError("");
+      setResult(null);
+      setScanning(true);
+    }
+    if (delay > 0) {
+      await new Promise((resolve) => window.setTimeout(resolve, delay));
+    }
+    if (id !== requestId.current) return;
+    try {
+      const data = await checkPort({ ip: targetIp, port: portNumber, protocol: protocolValue });
+      if (id !== requestId.current) return;
       setResult({
-        occupied: matches.length > 0,
-        matches,
-        address: formatHostPort(addressIp, portNumber),
+        occupied: !data.available,
+        matches: data.matches,
+        address: formatHostPort(data.ip || targetIp || host.ip || "0.0.0.0", data.port),
         protocol: protocolValue,
       });
-      setScanning(false);
-    }, delay);
+      setError("");
+    } catch (requestError) {
+      if (id !== requestId.current) return;
+      setResult(null);
+      setError(requestError instanceof Error ? requestError.message : "检查失败");
+    } finally {
+      if (id === requestId.current) setScanning(false);
+    }
   };
 
   useEffect(() => {
+    const portNumber = Number(port);
+    const targetIp = normalizeIp(ip);
+    window.clearTimeout(autoTimer.current);
+    if (
+      !port.trim() ||
+      !Number.isInteger(portNumber) ||
+      portNumber < 1 ||
+      portNumber > 65535 ||
+      validateIp(targetIp)
+    ) {
+      setResult(null);
+      setError("");
+      setScanning(false);
+      return;
+    }
+    autoTimer.current = window.setTimeout(() => {
+      void runCheck(targetIp, portNumber, protocol, 0, false);
+    }, 250);
+    return () => window.clearTimeout(autoTimer.current);
+  }, [ip, port, protocol]);
+
+  useEffect(() => {
+    if (scanning || !result) return;
     const portNumber = Number(port);
     const targetIp = normalizeIp(ip);
     if (
@@ -110,17 +134,10 @@ export function PortCheckPanel({ endpoints }: PortCheckPanelProps) {
       portNumber > 65535 ||
       validateIp(targetIp)
     ) {
-      setResult(null);
-      setScanning(false);
-      setError("");
       return;
     }
-    runCheck(targetIp, portNumber, protocol, 320);
-    return () => {
-      window.clearTimeout(timer.current);
-      setScanning(false);
-    };
-  }, [ip, port, protocol, endpoints, host.ip]);
+    void runCheck(targetIp, portNumber, protocol, 0, false);
+  }, [lastUpdated]);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -137,7 +154,7 @@ export function PortCheckPanel({ endpoints }: PortCheckPanelProps) {
       setResult(null);
       return;
     }
-    runCheck(targetIp, portNumber, protocol, 200);
+    void runCheck(targetIp, portNumber, protocol, 200, true);
   };
 
   const first = result?.matches[0];

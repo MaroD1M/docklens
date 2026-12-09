@@ -97,7 +97,7 @@ export function DistributionPanel({ endpoints, networks }: DistributionPanelProp
                 type="button"
                 className="ov-protocol-row"
                 title={`查看 ${item.protocol.toUpperCase()} 端点`}
-                onClick={() => navigate(`/endpoints?proto=${item.protocol}`)}
+                onClick={() => navigate(`/endpoints?proto=${item.protocol}&hidden=1`)}
               >
                 <span className="ov-legend-dot" style={{ background: item.color }} />
                 <span className="ov-protocol-name">{item.protocol.toUpperCase()}</span>
@@ -127,7 +127,9 @@ export function DistributionPanel({ endpoints, networks }: DistributionPanelProp
               type="button"
               className="ov-bar-row"
               title={`查看 ${item.name} 网络端点`}
-              onClick={() => navigate(`/endpoints?q=${encodeURIComponent(`net:${item.name}`)}`)}
+              onClick={() =>
+                navigate(`/endpoints?q=${encodeURIComponent(`net:${item.name}`)}&hidden=1`)
+              }
             >
               <div className="ov-bar-head">
                 <span className="ov-bar-name">

@@ -44,6 +44,21 @@ function normalizeSettings(data: Record<string, unknown>): Settings {
   };
 }
 
+function hasUsableLocalSettings(): boolean {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return false;
+    const data = JSON.parse(raw) as Record<string, unknown>;
+    return (
+      typeof data.animations === "boolean" ||
+      data.density === "compact" ||
+      data.density === "comfortable"
+    );
+  } catch {
+    return false;
+  }
+}
+
 function loadSettings(): Settings {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -102,7 +117,12 @@ interface SecurityRowProps {
 
 function SecurityRow({ title, description, badge, tone = "green" }: SecurityRowProps) {
   return (
-    <div className="settings-security-row" title={description}>
+    <div
+      className="settings-security-row"
+      title={description}
+      role="group"
+      aria-label={`${title}：${description}`}
+    >
       <strong>{title}</strong>
       <Badge tone={tone} dot>
         {badge}
@@ -169,13 +189,7 @@ export function SettingsPage() {
 
   useEffect(() => {
     let cancelled = false;
-    let raw: string | null = null;
-    try {
-      raw = window.localStorage.getItem(STORAGE_KEY);
-    } catch {
-      raw = null;
-    }
-    if (raw) return;
+    if (hasUsableLocalSettings()) return;
     const load = async () => {
       try {
         const response = await fetch("/api/v1/settings", { headers: { Accept: "application/json" } });

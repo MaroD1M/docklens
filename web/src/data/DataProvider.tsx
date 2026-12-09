@@ -118,15 +118,11 @@ function normalizeOverview(raw: Partial<Overview>, snapshot: Snapshot): Overview
   return {
     host: raw.host ?? snapshot.host,
     counts: { ...emptyCounts, ...(raw.counts ?? {}) },
-    warnings: Array.isArray(raw.warnings) ? raw.warnings : [],
+    warnings: Array.isArray(raw.warnings) ? raw.warnings : snapshot.warnings ?? [],
     recent: Array.isArray(raw.recent)
       ? (raw.recent as RecentEvent[])
       : snapshot.recent ?? [],
-    favorites: Array.isArray(raw.favorites)
-      ? raw.favorites
-          .map(normalizeEndpoint)
-          .filter((endpoint) => endpoint.favorite && !endpoint.hidden)
-      : snapshot.endpoints.filter((endpoint) => endpoint.favorite && !endpoint.hidden),
+    favorites: snapshot.endpoints.filter((endpoint) => endpoint.favorite && !endpoint.hidden),
   };
 }
 
@@ -186,6 +182,8 @@ export function useOverview(): Overview {
 
 export function DataProvider({ children }: { children: ReactNode }) {
   const [snapshot, setSnapshot] = useState<Snapshot>(initialSnapshot);
+  const snapshotRef = useRef<Snapshot>(initialSnapshot);
+  const etagRef = useRef("");
   const [overview, setOverview] = useState<Overview>(initialOverview);
   const [status, setStatus] = useState<DataStatus>("loading");
   const [error, setError] = useState<string | null>(null);
@@ -195,6 +193,15 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const inFlight = useRef(false);
   const pendingReload = useRef(false);
   const refreshInFlight = useRef(false);
+  const pendingMeta = useRef(
+    new Map<
+      string,
+      {
+        patch: { hidden?: boolean; favorite?: boolean; tags?: string[] };
+        successAt?: number;
+      }
+    >(),
+  );
 
   const load = useCallback(async () => {
     if (inFlight.current) {
@@ -207,33 +214,64 @@ export function DataProvider({ children }: { children: ReactNode }) {
       do {
         pendingReload.current = false;
         try {
+          const startedAt = performance.now();
+          const snapshotHeaders: HeadersInit = { Accept: "application/json" };
+          if (etagRef.current) snapshotHeaders["If-None-Match"] = etagRef.current;
           const [snapshotResponse, overviewResponse] = await Promise.all([
-            fetch("/api/v1/snapshot", { headers: { Accept: "application/json" } }),
+            fetch("/api/v1/snapshot", { headers: snapshotHeaders }),
             fetch("/api/v1/overview", { headers: { Accept: "application/json" } }),
           ]);
-          if (!snapshotResponse.ok) {
+          if (snapshotResponse.status !== 304 && !snapshotResponse.ok) {
             throw new Error(`快照请求失败（HTTP ${snapshotResponse.status}）`);
           }
-          const rawSnapshot = (await snapshotResponse.json()) as Partial<Snapshot>;
-          const nextSnapshot = normalizeSnapshot(rawSnapshot);
-          if (!nextSnapshot) {
-            throw new Error("快照格式不正确");
+          if (!overviewResponse.ok) {
+            throw new Error(`概览请求失败（HTTP ${overviewResponse.status}）`);
           }
-          const rawOverview = overviewResponse.ok
-            ? ((await overviewResponse.json()) as Partial<Overview>)
-            : {};
-          const nextOverview = normalizeOverview(rawOverview, nextSnapshot);
-          const dangerWarning = nextOverview.warnings.find(isDockerUnavailable);
-          setSnapshot(nextSnapshot);
-          setOverview(nextOverview);
-          setStatus(dangerWarning ? "degraded" : "live");
-          setError(
-            dangerWarning
-              ? dangerWarning.detail || dangerWarning.message || dangerWarning.title || "Docker 不可用"
-              : null,
-          );
-          setLastUpdated(Date.now());
-          loadedOnce.current = true;
+          const nextEtag = snapshotResponse.headers.get("ETag");
+          if (nextEtag) etagRef.current = nextEtag;
+          const rawOverview = (await overviewResponse.json()) as Partial<Overview>;
+          if (snapshotResponse.status === 304) {
+            const nextOverview = normalizeOverview(rawOverview, snapshotRef.current);
+            const dangerWarning = nextOverview.warnings.find(isDockerUnavailable);
+            setOverview(nextOverview);
+            setStatus(dangerWarning ? "degraded" : "live");
+            setError(
+              dangerWarning
+                ? dangerWarning.detail || dangerWarning.message || dangerWarning.title || "Docker 不可用"
+                : null,
+            );
+            setLastUpdated(Date.now());
+            loadedOnce.current = true;
+          } else {
+            const rawSnapshot = (await snapshotResponse.json()) as Partial<Snapshot>;
+            const nextSnapshot = normalizeSnapshot(rawSnapshot);
+            if (!nextSnapshot) {
+              throw new Error("快照格式不正确");
+            }
+            for (const [id, entry] of pendingMeta.current) {
+              if (entry.successAt && entry.successAt < startedAt) pendingMeta.current.delete(id);
+            }
+            const patchedSnapshot: Snapshot = {
+              ...nextSnapshot,
+              endpoints: nextSnapshot.endpoints.map((endpoint) => {
+                const pending = pendingMeta.current.get(endpoint.id);
+                return pending ? { ...endpoint, ...pending.patch } : endpoint;
+              }),
+            };
+            const nextOverview = normalizeOverview(rawOverview, patchedSnapshot);
+            const dangerWarning = nextOverview.warnings.find(isDockerUnavailable);
+            snapshotRef.current = patchedSnapshot;
+            setSnapshot(patchedSnapshot);
+            setOverview(nextOverview);
+            setStatus(dangerWarning ? "degraded" : "live");
+            setError(
+              dangerWarning
+                ? dangerWarning.detail || dangerWarning.message || dangerWarning.title || "Docker 不可用"
+                : null,
+            );
+            setLastUpdated(Date.now());
+            loadedOnce.current = true;
+          }
         } catch (loadError) {
           setStatus(loadedOnce.current ? "stale" : "offline");
           setError(errorMessage(loadError));
@@ -268,6 +306,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
         }
       }
       await load();
+      while (inFlight.current) {
+        await new Promise((resolve) => window.setTimeout(resolve, 50));
+      }
     } finally {
       refreshInFlight.current = false;
       setScanning(false);
@@ -281,12 +322,16 @@ export function DataProvider({ children }: { children: ReactNode }) {
     ): Promise<boolean> => {
       const currentEndpoint = snapshot.endpoints.find((endpoint) => endpoint.id === id);
       const nextEndpoint = currentEndpoint ? { ...currentEndpoint, ...patch } : null;
-      setSnapshot((current) => ({
-        ...current,
-        endpoints: current.endpoints.map((endpoint) =>
-          endpoint.id === id ? { ...endpoint, ...patch } : endpoint,
-        ),
-      }));
+      setSnapshot((current) => {
+        const next = {
+          ...current,
+          endpoints: current.endpoints.map((endpoint) =>
+            endpoint.id === id ? { ...endpoint, ...patch } : endpoint,
+          ),
+        };
+        snapshotRef.current = next;
+        return next;
+      });
       setOverview((current) => {
         const exists = current.favorites.some((endpoint) => endpoint.id === id);
         let favorites = current.favorites;
@@ -299,8 +344,16 @@ export function DataProvider({ children }: { children: ReactNode }) {
         }
         return { ...current, favorites };
       });
+      pendingMeta.current.set(id, { patch });
       const saved = await patchEndpoint(id, patch);
-      if (!saved) void load();
+      if (saved) {
+        const pending = pendingMeta.current.get(id);
+        if (pending) pending.successAt = performance.now();
+      } else {
+        pendingMeta.current.delete(id);
+        etagRef.current = "";
+        void load();
+      }
       return saved;
     },
     [load, snapshot.endpoints],
@@ -308,22 +361,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let events: EventSource | null = null;
-    let pollTimer: number | undefined;
-
-    const startPolling = () => {
-      if (pollTimer !== undefined) return;
-      pollTimer = window.setInterval(() => {
-        if (events?.readyState === EventSource.OPEN) return;
-        void load();
-      }, 30000);
-    };
-
-    const stopPolling = () => {
-      if (pollTimer !== undefined) {
-        window.clearInterval(pollTimer);
-        pollTimer = undefined;
-      }
-    };
+    const pollTimer = window.setInterval(() => void load(), 30000);
 
     void load();
 
@@ -342,20 +380,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
           void 0;
         }
       });
-      events.onopen = () => {
-        stopPolling();
-        void load();
-      };
-      events.onerror = () => {
-        startPolling();
-      };
     } catch {
       events = null;
-      startPolling();
     }
 
     return () => {
-      stopPolling();
+      window.clearInterval(pollTimer);
       events?.close();
     };
   }, [load]);

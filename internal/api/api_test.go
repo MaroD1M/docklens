@@ -237,3 +237,63 @@ func TestHealthAndStatic(t *testing.T) {
 		}
 	}
 }
+
+func TestSnapshotETag(t *testing.T) {
+	server, _ := testServer(t)
+
+	response, err := http.Get(server.URL + "/api/v1/snapshot")
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	etag := response.Header.Get("ETag")
+	if etag == "" {
+		t.Fatal("expected ETag header")
+	}
+
+	request, err := http.NewRequest(http.MethodGet, server.URL+"/api/v1/snapshot", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("If-None-Match", etag)
+	response, err = http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusNotModified {
+		t.Fatalf("expected 304, got %d", response.StatusCode)
+	}
+
+	patch := bytes.NewBufferString(`{"hidden":true}`)
+	request, err = http.NewRequest(http.MethodPatch, server.URL+"/api/v1/endpoints/ep-jellyfin", patch)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("Content-Type", "application/json")
+	response, err = http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("patch failed: %d", response.StatusCode)
+	}
+
+	request, err = http.NewRequest(http.MethodGet, server.URL+"/api/v1/snapshot", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Header.Set("If-None-Match", etag)
+	response, err = http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusOK {
+		t.Fatalf("expected 200 after metadata change, got %d", response.StatusCode)
+	}
+	if next := response.Header.Get("ETag"); next == "" || next == etag {
+		t.Fatalf("expected new ETag, got %q", next)
+	}
+}

@@ -4,6 +4,7 @@ import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 import { CommandPalette } from "./CommandPalette";
 import { ActivityDrawer } from "./ActivityDrawer";
+import { hasOverlay } from "../../lib/overlayStack";
 import { ToastProvider } from "../ui/Toast";
 
 export function AppShell() {
@@ -19,7 +20,10 @@ export function AppShell() {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
-        setCommandOpen((value) => !value);
+        setCommandOpen((value) => {
+          if (value) return false;
+          return hasOverlay() ? value : true;
+        });
       }
     };
     window.addEventListener("keydown", onKeyDown);

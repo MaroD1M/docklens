@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { Activity, CheckCircle2, Minus, Plus, RefreshCw, TriangleAlert, X } from "lucide-react";
 import { useData } from "../../data/DataProvider";
 import { dataStatusLabels } from "../../lib/format";
+import { isTopOverlay, pushOverlay } from "../../lib/overlayStack";
 import { lockBodyScroll } from "../../lib/scrollLock";
 import type { RecentEvent } from "../../types";
 import { Badge } from "../ui/Badge";
@@ -30,10 +31,12 @@ export function ActivityDrawer({ onClose }: ActivityDrawerProps) {
   const drawerRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
+    const releaseOverlay = pushOverlay("activity-drawer");
     const releaseScroll = lockBodyScroll();
     const previousFocus = document.activeElement as HTMLElement | null;
     closeRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
+      if (!isTopOverlay("activity-drawer")) return;
       if (event.key === "Escape") {
         event.preventDefault();
         onClose();
@@ -67,6 +70,7 @@ export function ActivityDrawer({ onClose }: ActivityDrawerProps) {
     document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("keydown", onKeyDown);
+      releaseOverlay();
       releaseScroll();
       previousFocus?.focus();
     };
@@ -109,13 +113,13 @@ export function ActivityDrawer({ onClose }: ActivityDrawerProps) {
           <div className="activity-head-actions">
             <button
               type="button"
-              className="icon-btn"
+              className={`icon-btn ${scanning ? "is-spinning" : ""}`}
               aria-label="立即刷新"
               title="立即刷新"
               disabled={scanning}
               onClick={() => void refresh()}
             >
-              <RefreshCw size={15} className={scanning ? "is-spinning" : ""} />
+              <RefreshCw size={15} />
             </button>
             <button
               ref={closeRef}

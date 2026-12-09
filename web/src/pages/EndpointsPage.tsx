@@ -77,6 +77,7 @@ const protocolOptions: Array<{ value: ProtocolFilter; label: string }> = [
   { value: "ALL", label: "全部" },
   { value: "tcp", label: "TCP" },
   { value: "udp", label: "UDP" },
+  { value: "sctp", label: "SCTP" },
 ];
 
 const sourceTone: Record<EndpointSource, BadgeTone> = {
@@ -297,6 +298,11 @@ export function EndpointsPage() {
 
   const totalPages = Math.max(1, Math.ceil(sortedGroups.length / pageSize));
   const currentPage = Math.min(page, totalPages);
+
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
   const pagedGroups = useMemo(
     () => sortedGroups.slice((currentPage - 1) * pageSize, currentPage * pageSize),
     [sortedGroups, currentPage],
@@ -1081,7 +1087,7 @@ export function EndpointsPage() {
 
       {selectedEndpoints.length > 0 && (
         <div className="ep-bulk-bar" role="region" aria-label="批量操作">
-          <div className="ep-bulk-count">
+          <div className="ep-bulk-count" aria-live="polite">
             <CheckCheck size={14} /> 已选 <strong>{selectedGroupCount}</strong> 行
           </div>
           <button

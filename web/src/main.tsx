@@ -8,10 +8,16 @@ let hasLocalSettings = false;
 try {
   const raw = window.localStorage.getItem("docklens.settings.v1");
   if (raw) {
-    hasLocalSettings = true;
     const stored = JSON.parse(raw) as { animations?: boolean; density?: string };
-    document.documentElement.dataset.motion = stored.animations === false ? "off" : "on";
-    document.documentElement.dataset.density = stored.density === "compact" ? "compact" : "comfortable";
+    const usable =
+      typeof stored.animations === "boolean" ||
+      stored.density === "compact" ||
+      stored.density === "comfortable";
+    if (usable) {
+      hasLocalSettings = true;
+      document.documentElement.dataset.motion = stored.animations === false ? "off" : "on";
+      document.documentElement.dataset.density = stored.density === "compact" ? "compact" : "comfortable";
+    }
   }
 } catch {
   document.documentElement.dataset.motion = "on";

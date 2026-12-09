@@ -209,6 +209,7 @@ export function PortsPage() {
               start={range.start}
               end={range.end}
               focusPort={focusPort}
+              onManualSelect={() => setFocusPort(null)}
             />
           </HoloCard>
 
@@ -222,8 +223,8 @@ export function PortsPage() {
         </div>
 
         <aside className="ports-side" aria-label="端口工具">
-          <FreePortFinder endpoints={endpoints} portCells={portCells} udpPorts={udpPorts} />
-          <PortCheckPanel endpoints={endpoints} />
+          <FreePortFinder />
+          <PortCheckPanel />
         </aside>
       </div>
     </div>

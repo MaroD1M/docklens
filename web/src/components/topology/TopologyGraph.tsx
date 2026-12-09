@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Maximize2, X, ZoomIn, ZoomOut } from "lucide-react";
 import type { ContainerInfo, Endpoint, NetworkInfo } from "../../types";
 import { useContainers, useEndpoints, useHostInfo, useNetworks } from "../../data/DataProvider";
@@ -156,11 +156,14 @@ export function TopologyGraph({
   const networksList = useNetworks();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [activeIndex, setActiveIndex] = useState(0);
   const [zoom, setZoom] = useState(1);
+  const canvasRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setZoom(1);
   }, [layout, networkFilter, onlyPublished]);
+
 
   const graph = useMemo(() => {
     const config =
@@ -318,6 +321,9 @@ export function TopologyGraph({
 
     return { nodes, edges, width, height };
   }, [layout, networkFilter, onlyPublished, containersList, endpointsList, networksList, hostInfo.name, hostInfo.ip]);
+  useEffect(() => {
+    setActiveIndex((current) => Math.min(current, Math.max(graph.nodes.length - 1, 0)));
+  }, [graph.nodes.length]);
 
   const focusId = hoveredId ?? selectedId;
 
@@ -404,7 +410,7 @@ export function TopologyGraph({
 
   return (
     <div className="topo-canvas-wrap">
-      <div className="topo-canvas">
+      <div className="topo-canvas" ref={canvasRef}>
         <svg
           key={`${layout}-${networkFilter}-${onlyPublished}`}
           className={`topo-graph ${animation ? "is-animated" : ""}`}
@@ -462,7 +468,7 @@ export function TopologyGraph({
           )}
 
           <g>
-            {graph.nodes.map((node) => {
+            {graph.nodes.map((node, index) => {
               const active = focusId === null || relatedIds?.has(node.id);
               const metrics = nodeMetrics[node.kind];
               const isSelected = selectedId === node.id;
@@ -473,17 +479,37 @@ export function TopologyGraph({
                     isSelected ? "is-selected" : ""
                   } ${active ? "" : "is-dim"}`}
                   role="button"
-                  tabIndex={0}
+                  tabIndex={index === activeIndex ? 0 : -1}
+                  data-topo-index={index}
                   onMouseEnter={() => setHoveredId(node.id)}
                   onMouseLeave={() => setHoveredId(null)}
-                  onFocus={() => setHoveredId(node.id)}
+                  onFocus={() => {
+                    setHoveredId(node.id);
+                    setActiveIndex(index);
+                  }}
                   onBlur={() => setHoveredId(null)}
-                  onClick={() => setSelectedId(node.id)}
+                  onClick={() => {
+                    setSelectedId(node.id);
+                    setActiveIndex(index);
+                  }}
                   onKeyDown={(event) => {
                     if (event.key === "Enter" || event.key === " ") {
                       event.preventDefault();
                       setSelectedId(node.id);
+                      return;
                     }
+                    const last = graph.nodes.length - 1;
+                    let next = index;
+                    if (event.key === "ArrowRight" || event.key === "ArrowDown") next = index >= last ? 0 : index + 1;
+                    else if (event.key === "ArrowLeft" || event.key === "ArrowUp") next = index <= 0 ? last : index - 1;
+                    else if (event.key === "Home") next = 0;
+                    else if (event.key === "End") next = last;
+                    else return;
+                    event.preventDefault();
+                    setActiveIndex(next);
+                    canvasRef.current
+                      ?.querySelector<SVGGElement>(`[data-topo-index="${next}"]`)
+                      ?.focus();
                   }}
                 >
                   <title>{`${kindLabels[node.kind]} ${node.label}${node.sublabel ? ` · ${node.sublabel}` : ""}`}</title>
